@@ -28,6 +28,8 @@ import { BottomCheckPage, BottomLivePage } from './screens/live/BottomLive';
 import { LiveScene } from './screens/live/LiveScene';
 import { AfterScenePage, FollowUpPage, TopCheckInPage } from './screens/after/AfterScene';
 import { MessagesPage } from './screens/Messages';
+import { TheirGearPage } from './screens/TheirGear';
+import { HistoryPage } from './screens/History';
 import { NegotiationPage } from './screens/Negotiation';
 import { ResetPassword } from './screens/ResetPassword';
 import { AccountProvider, RESET_PATH } from './state/account';
@@ -82,6 +84,8 @@ function Shell() {
         <Route path="/after/:vibeId/followup/:day" element={<FollowUpPage />} />
         <Route path="/after/:vibeId/checkin" element={<TopCheckInPage />} />
         <Route path="/connections/:id/messages" element={<MessagesPage />} />
+        <Route path="/connections/:id/gear" element={<TheirGearPage />} />
+        <Route path="/history/:vibeId" element={<HistoryPage />} />
         <Route path="/connections/:id/propose" element={<NegotiationPage />} />
         <Route path="/negotiations/:negId" element={<NegotiationPage />} />
         {tabs

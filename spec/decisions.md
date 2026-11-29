@@ -2,6 +2,18 @@
 
 Decisions Michael made outside the spec tabs, newest first. The spec still wins where it is more specific.
 
+## Nov 29, 2026
+
+- **Scene history** (on a connection's page, replacing the "coming" card): every scene the two of you ran, newest first. Each opens its own page with:
+  - **The scene:** the Top's full design; for the bottom, the design if the Top sent it after the scene (otherwise a pointer to the SceneVibe).
+  - **Notes:** the Top's scene notes, activity notes and what they logged during the scene, marked "Only you see these". The bottom sees notes only if the Top sent them with the design.
+  - **Consent snapshot:** when it locked, the intake version, what was said aloud, every maybe and its answer, what was taken out, overrides with their dates (as screens-bottom BP2 asks), the limits and aftercare, and the bottom's pre-scene check. The bottom now gets this with the Top's check-in right after the scene. The Top's own part (capacity, kit, space) stays private. For scenes run before today, the Top sees "Share the snapshot with (name)" on the history page.
+  - **Check-ins:** your own in full (right after, debrief, the 3 follow-ups), and the shared part of theirs.
+- **Privacy fix:** a design sent after the scene ("Send the real design") and a design sent as a request no longer carry the scene's live record (the Top's in-scene log and their own pre-scene check). The screen already promised "Your records stay with you."
+- **Short debrief for the bottom** (comes first): up to 3 favorite moments, up to 3 least favorite, and notes. A moment can be in only one list. "Use the full debrief instead" is a tap away; only the full one can suggest profile changes. The 3-tap check-in right after and the 3 daily follow-ups stay as they are (safety floor 4).
+- **Their gear, any time:** a connection who shares their gear has "See (name)'s gear" near the top of their page, opening its own page. **"New gear"** shows next to their name in Connections and on that button when they've added an item since you last looked. It's kept on your phone only, and never sends a notification.
+- **Gear thumbnail fix:** "Adjust the thumbnail" now works on saved gear (the site's security rules blocked the app from reading back a saved photo). The same fix makes gear photos appear in Download my data again.
+
 ## Nov 27, 2026
 
 - **Notifications are checkboxes** in Me, one per kind, all on to start: Daily tips (with its time), Check-in reminders, Messages, and Scene requests. Scene requests used to share a switch with messages; they now have their own (database: `wants_requests` on push_subscriptions, copied from each phone's messages setting so nobody's alerts change).

@@ -5,6 +5,7 @@ import {
   listMyToys,
   listOptOuts,
   listToyShares,
+  markGearSeen,
   readTheirToys,
   setOptOut,
   setToyShare,
@@ -19,9 +20,10 @@ import { ToyGrid } from './ToyCard';
 
 // Toys on a connection's page: share your collection with this person, see
 // which of your toys stay out of scenes with them, and look at theirs when
-// you ask ("Show their gear"), never up front.
+// you ask ("Show their gear"), never up front. Their gear also has its own
+// page, open any time it's shared (Michael, Nov 29): theirsOnly.
 
-export function ConnectionToys({ connection, name }: { connection: Connection; name: string }) {
+export function ConnectionToys({ connection, name, theirsOnly = false }: { connection: Connection; name: string; theirsOnly?: boolean }) {
   const { keys } = useAccount();
   const [sharing, setSharing] = useState<boolean | null>(null);
   const [mine, setMine] = useState<Toy[]>([]);
@@ -40,8 +42,10 @@ export function ConnectionToys({ connection, name }: { connection: Connection; n
         setMine(toys);
         setOuts(outs.filter((o) => o.connectionId === connection.id));
         setTheyShare(shared);
+        if (theirsOnly && shared) void showTheirs(outs.filter((o) => o.connectionId === connection.id));
       })
       .catch(() => setSharing(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys, connection.id, connection.otherId]);
 
   async function share(on: boolean) {
@@ -58,15 +62,16 @@ export function ConnectionToys({ connection, name }: { connection: Connection; n
     }
   }
 
-  async function showTheirs() {
+  async function showTheirs(known = outs) {
     if (!keys) return;
     setError('');
     setTheirs(undefined);
     try {
       const got = await readTheirToys(keys, connection.otherId);
       // Toys they keep out of scenes with you don't show; ones you marked "Not for me" do, so you can change your mind.
-      const hidden = outs.filter((o) => o.setBy === connection.otherId).map((o) => o.toyId);
+      const hidden = known.filter((o) => o.setBy === connection.otherId).map((o) => o.toyId);
       setTheirs(got && { ...got, toys: got.toys.filter((t) => !hidden.includes(t.id)) });
+      if (got) markGearSeen(connection.otherId);
     } catch {
       setTheirs(null);
       setError("Ember couldn't load their gear. Please try again.");
@@ -90,8 +95,8 @@ export function ConnectionToys({ connection, name }: { connection: Connection; n
 
   return (
     <section className="card stack" aria-label="Gear">
-      <div className="eyebrow">Gear</div>
-      {mine.length ? (
+      {!theirsOnly && <div className="eyebrow">Gear</div>}
+      {theirsOnly ? null : mine.length ? (
         <div aria-busy={busy}>
           <SettingSwitch
             label={`Share my gear with ${name}`}
@@ -109,12 +114,12 @@ export function ConnectionToys({ connection, name }: { connection: Connection; n
           You haven't added any gear. <Link to="/toys/new">Add one</Link> to share it with {name}.
         </p>
       )}
-      {keptByMe.length > 0 && (
+      {!theirsOnly && keptByMe.length > 0 && (
         <p className="note" style={{ margin: 0 }}>
           You keep out of scenes with {name}: {keptByMe.map((t) => t.name).join(', ')}. Change this on each item in <Link to="/toys">your gear</Link>.
         </p>
       )}
-      {refusedByThem.length > 0 && (
+      {!theirsOnly && refusedByThem.length > 0 && (
         <p className="note" style={{ margin: 0 }}>
           {name} marked "Not for me": {refusedByThem.map((t) => t.name).join(', ')}. These stay out of your scenes together, and only {name} can change that.
         </p>
@@ -122,9 +127,13 @@ export function ConnectionToys({ connection, name }: { connection: Connection; n
 
       {theyShare ? (
         theirs === undefined ? (
-          <button type="button" className="btn btn-outline" style={{ alignSelf: 'flex-start' }} onClick={() => void showTheirs()}>
-            Show their gear
-          </button>
+          theirsOnly ? (
+            <p className="note">Loading...</p>
+          ) : (
+            <button type="button" className="btn btn-outline" style={{ alignSelf: 'flex-start' }} onClick={() => void showTheirs()}>
+              Show their gear
+            </button>
+          )
         ) : theirs && theirs.toys.length ? (
           <>
             <div className="field-label" style={{ fontSize: 16 }}>

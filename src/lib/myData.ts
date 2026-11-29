@@ -5,7 +5,7 @@ import { openSealed } from './crypto';
 import { listVersions } from './intake';
 import { listThread } from './messages';
 import { listScenes } from './scenes';
-import { BUCKET as GEAR_BUCKET, listMyToys, loadToyRing, photosOf, photoUrl } from './toys';
+import { BUCKET as GEAR_BUCKET, listMyToys, loadToyRing, photoBlob, photosOf } from './toys';
 import { eraseAll } from './storage';
 
 // M9: your data. Export unlocks everything you can read on this phone and
@@ -21,9 +21,10 @@ export function exportableSettings(s: Settings): Omit<Settings, 'pin' | 'biometr
   return { ...rest, pin: Boolean(pin) };
 }
 
-async function dataUrl(url: string): Promise<string | null> {
+// The photo itself, not its link: the site's security rules block reading links back (Nov 29).
+async function dataUrl(blob: Blob | null): Promise<string | null> {
+  if (!blob) return null;
   try {
-    const blob = await (await fetch(url)).blob();
     return await new Promise((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(String(r.result));
@@ -49,8 +50,9 @@ export async function collectMyData(keys: StoredKeys, settings: Settings, onStep
   for (const t of toys) {
     const photos = [];
     for (const p of photosOf(t)) {
-      const url = ring ? await photoUrl(t, ring.gens, p.id).catch(() => null) : null;
-      if (url) photos.push(await dataUrl(url));
+      const blob = ring ? await photoBlob(t, ring.gens, p.id).catch(() => null) : null;
+      const url = await dataUrl(blob);
+      if (url) photos.push(url);
     }
     gear.push({ ...t, photos });
   }

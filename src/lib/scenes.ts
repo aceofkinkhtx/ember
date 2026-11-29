@@ -83,7 +83,8 @@ export async function sendSceneRequest(keys: StoredKeys, scene: Scene): Promise<
   if (!pk) throw new AccountError('Ember can only send this to someone you are connected to.');
   // A design sent again replaces the earlier request.
   if (scene.request) await db.from('scene_requests').delete().eq('id', scene.request.id);
-  const sealed = await sealFor(JSON.stringify(scene), pk.public_key);
+  // A design that was already run keeps its live record on your phone only (Nov 29).
+  const sealed = await sealFor(JSON.stringify({ ...scene, live: undefined }), pk.public_key);
   const { data, error } = await db.from('scene_requests').insert({ to_id: scene.partnerId, sealed_scene: sealed }).select('id, created_at').single();
   if (error || !data) throw new AccountError("Ember couldn't send this. Please try again.");
   return saveScene(keys, { ...scene, request: { id: data.id, sentAt: data.created_at, status: 'sent' } });

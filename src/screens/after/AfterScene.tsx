@@ -12,7 +12,9 @@ import {
   listNotes,
   listReminders,
   markDone,
+  pickMoment,
   saveNote,
+  SHORT_PICKS,
   scenePeople,
   scheduleAfterScene,
   type ActivityRef,
@@ -23,6 +25,7 @@ import {
   type Reminder,
   type TopDebrief
 } from '../../lib/afterScene';
+import { snapshotForBottom } from '../../lib/history';
 import { listVersions, saveVersion } from '../../lib/intake';
 import { sendMessage } from '../../lib/messages';
 import type { Scene } from '../../lib/scene/model';
@@ -183,7 +186,9 @@ function TopAfter({ vibeId, partnerId, connection, notes, scene, onSaved }: Afte
         <PostCheckIn
           role="top"
           onSave={async (a) => {
-            await saveNote(keys, vibeId, partnerId, 'post', 0, a, { activities: acts });
+            // The consent snapshot goes to the bottom too, for their history (Michael, Nov 29). The Top's own check stays private.
+            const snapshot = scene ? snapshotForBottom(scene, (id) => acts.find((x) => x.id === id)?.label ?? catalog.find((x) => x.id === id)?.label ?? 'An activity') : null;
+            await saveNote(keys, vibeId, partnerId, 'post', 0, { ...a, snapshotShared: Boolean(snapshot) }, { activities: acts, snapshot });
             await markDone(vibeId, 'post');
             onSaved();
           }}
@@ -349,7 +354,15 @@ function TheirSide({ name, post, debrief, acts }: { name: string; post?: Note; d
         </p>
       )}
       {p?.feeling && p.feeling <= 2 && <p className="box box-warning">They rated how they feel low. Stay close and check on them.</p>}
-      {d && (
+      {d?.short && (
+        <>
+          {d.short.favorites.length > 0 && <p style={{ margin: 0 }}>Favorite moments: {d.short.favorites.map(label).join(', ')}.</p>}
+          {d.short.least.length > 0 && <p style={{ margin: 0 }}>Least favorite: {d.short.least.map(label).join(', ')}.</p>}
+          {d.short.notes && <p style={{ margin: 0 }}>Notes: {d.short.notes}</p>}
+          {!d.short.favorites.length && !d.short.least.length && !d.short.notes && <p className="note" style={{ margin: 0 }}>They sent the short debrief with nothing added.</p>}
+        </>
+      )}
+      {d && !d.short && (
         <>
           {d.scores?.['feel-now'] && <p style={{ margin: 0 }}>Later: feeling {d.scores['feel-now']} of 5{d.scores.seen ? `, felt seen ${d.scores.seen} of 5` : ''}.</p>}
           {d.differed && <p style={{ margin: 0 }}>What was different: {d.differed}</p>}
@@ -431,7 +444,93 @@ function BottomAfter({ vibeId, partnerId, connection, notes, vibe, onSaved }: Af
   );
 }
 
-function BottomDebriefForm({ acts, name, discreet, onSave, onLater }: { acts: ActivityRef[]; name: string; discreet: boolean; onSave: (d: BottomDebrief) => Promise<void>; onLater: () => void }) {
+/**
+ * The bottom's debrief. The short version comes first so nobody is overwhelmed
+ * right after a scene (Michael, Nov 29): favorite and least favorite moments,
+ * and notes. The full one is a tap away.
+ */
+function BottomDebriefForm(props: { acts: ActivityRef[]; name: string; discreet: boolean; onSave: (d: BottomDebrief) => Promise<void>; onLater: () => void }) {
+  const [full, setFull] = useState(false);
+  return full ? (
+    <>
+      <FullDebriefForm {...props} />
+      <button type="button" className="btn btn-quiet btn-block" onClick={() => setFull(false)}>
+        Back to the short version
+      </button>
+    </>
+  ) : (
+    <ShortDebriefForm {...props} onFull={() => setFull(true)} />
+  );
+}
+
+function ShortDebriefForm({ acts, name, onSave, onLater, onFull }: { acts: ActivityRef[]; name: string; onSave: (d: BottomDebrief) => Promise<void>; onLater: () => void; onFull: () => void }) {
+  const [lists, setLists] = useState<{ favorites: string[]; least: string[] }>({ favorites: [], least: [] });
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pickList = (which: 'favorites' | 'least', title: string) => (
+    <section className="card stack" style={{ gap: 8 }} aria-label={title}>
+      <div className="eyebrow">{title}</div>
+      <p className="note" style={{ margin: 0 }}>
+        Up to {SHORT_PICKS}. {lists[which].length} chosen.
+      </p>
+      <div className="chips">
+        {acts.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            className="chip"
+            aria-pressed={lists[which].includes(a.id)}
+            disabled={!lists[which].includes(a.id) && lists[which].length >= SHORT_PICKS}
+            onClick={() => setLists((l) => pickMoment(l, which, a.id))}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+  return (
+    <>
+      <p className="lede">Just the highlights. Skip anything. Everything here is shared with {name}.</p>
+      {acts.length > 0 && (
+        <>
+          {pickList('favorites', 'Your favorite moments')}
+          {pickList('least', 'Your least favorite moments')}
+        </>
+      )}
+      <section className="card stack" style={{ gap: 10 }}>
+        <TextArea label="Any notes?" rows={3} max={1000} value={notes} onChange={setNotes} />
+      </section>
+      {error && <p className="note error" role="alert">{error}</p>}
+      <button
+        type="button"
+        className="btn btn-primary btn-block"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          onSave({ scores: {}, differed: '', keep: '', replies: {}, short: { ...lists, notes: notes.trim() } }).catch(() => {
+            setError("Ember couldn't save that. Please try again.");
+            setBusy(false);
+          });
+        }}
+      >
+        Send my debrief
+      </button>
+      <button type="button" className="btn btn-quiet btn-block" onClick={onLater}>
+        Later
+      </button>
+      <button type="button" className="btn btn-quiet btn-block" onClick={onFull}>
+        Use the full debrief instead
+      </button>
+      <p className="note" style={{ margin: 0, textAlign: 'center' }}>
+        The full debrief asks a little more, and can update your profile if something is now a no.
+      </p>
+    </>
+  );
+}
+
+function FullDebriefForm({ acts, name, discreet, onSave, onLater }: { acts: ActivityRef[]; name: string; discreet: boolean; onSave: (d: BottomDebrief) => Promise<void>; onLater: () => void }) {
   const qs = bottomDebrief(discreet);
   const [d, setD] = useState<BottomDebrief>({ scores: {}, differed: '', keep: '', replies: {} });
   const [busy, setBusy] = useState(false);

@@ -33,6 +33,7 @@ import {
   type MyInvite
 } from '../lib/account';
 import { readJson, writeJson } from '../lib/storage';
+import { peopleWithNewGear } from '../lib/toys';
 import { useAccount } from '../state/account';
 import { useSettings } from '../state/settings';
 
@@ -134,6 +135,12 @@ function ConnectionsSignedIn({ title }: { title: string }) {
   const isTop = settings.activeRole === 'top';
   // Ended connections leave both lists; only a new invite brings them back.
   const active = (connections ?? []).filter((c) => c.status !== 'ended');
+  // "New gear" next to a name, never a notification (Michael, Nov 29).
+  const [newGear, setNewGear] = useState<Set<string>>(new Set());
+  const otherIds = active.map((c) => c.otherId).join(',');
+  useEffect(() => {
+    void peopleWithNewGear(otherIds ? otherIds.split(',') : []).then(setNewGear);
+  }, [otherIds]);
   const [sort, setSort] = useState<SortBy>(() => readJson<SortBy>(SORT_KEY) ?? 'newest');
   const chooseSort = (next: SortBy) => {
     setSort(next);
@@ -226,7 +233,14 @@ function ConnectionsSignedIn({ title }: { title: string }) {
                 <Link to={`/connections/${c.id}`} className="card person" style={{ color: 'inherit', textDecoration: 'none', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Avatar ownerId={c.otherId} photo={c.them?.photo} name={displayName(c)} />
                   <div style={{ flex: 1 }}>
-                    <div className="person-name">{displayName(c)}</div>
+                    <div className="person-name">
+                      {displayName(c)}
+                      {newGear.has(c.otherId) && (
+                        <span className="chip" style={{ marginLeft: 8, fontSize: 12 }}>
+                          New gear
+                        </span>
+                      )}
+                    </div>
                     <div className="note">{connectionSummary(c, settings.discreet)}</div>
                   </div>
                   {c.status === 'paused' ? <span className="chip">Paused</span> : <span aria-hidden="true">›</span>}

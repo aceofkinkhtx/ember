@@ -28,6 +28,19 @@ export interface BottomDebrief {
   differed: string;
   keep: string;
   replies: Record<string, BottomReply>;
+  /** The short debrief (Michael, Nov 29): up to 3 favorite and 3 least favorite moments, and notes. */
+  short?: { favorites: string[]; least: string[]; notes: string };
+}
+
+export const SHORT_PICKS = 3;
+
+/** Picks or unpicks a moment for one list, keeping it out of the other and at most 3 in each. */
+export function pickMoment(lists: { favorites: string[]; least: string[] }, which: 'favorites' | 'least', id: string) {
+  const other = which === 'favorites' ? 'least' : 'favorites';
+  const mine = lists[which];
+  if (mine.includes(id)) return { ...lists, [which]: mine.filter((x) => x !== id) };
+  if (mine.length >= SHORT_PICKS) return lists;
+  return { ...lists, [which]: [...mine, id], [other]: lists[other].filter((x) => x !== id) };
 }
 
 export interface FollowUp {

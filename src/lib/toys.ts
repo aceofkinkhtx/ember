@@ -239,12 +239,14 @@ export async function deleteToy(keys: StoredKeys, toy: Toy): Promise<void> {
 // Photos -------------------------------------------------------------------------
 
 const photoUrls = new Map<string, string>();
+const photoBlobs = new Map<string, Blob>();
 
 function forgetPhoto(toyId: string): void {
   for (const [key, url] of photoUrls) {
     if (key.split(':')[0] !== toyId) continue;
     URL.revokeObjectURL(url);
     photoUrls.delete(key);
+    photoBlobs.delete(key);
   }
 }
 
@@ -266,9 +268,33 @@ export async function photoUrl(toy: Toy, gens: ToyKeyGen[], photoId?: string): P
   if (!data) return null;
   const bytes = await unlockBytes(new Uint8Array(await data.arrayBuffer()), gen.key).catch(() => null);
   if (!bytes) return null;
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'image/jpeg' }));
+  const blob = new Blob([bytes as BlobPart], { type: 'image/jpeg' });
+  const url = URL.createObjectURL(blob);
   photoUrls.set(cacheKey, url);
+  photoBlobs.set(cacheKey, blob);
   return url;
+}
+
+/**
+ * The unlocked photo itself, for the thumbnail cropper. The site's security
+ * rules don't let the app read back its own photo links, so the photo is kept
+ * alongside its link (Nov 29 fix).
+ */
+export async function photoBlob(toy: Toy, gens: ToyKeyGen[], photoId?: string): Promise<Blob | null> {
+  const all = photosOf(toy);
+  const photo = photoId === undefined ? all[0] : all.find((p) => p.id === photoId);
+  if (!photo) return null;
+  const key = `${toy.id}:${photo.id}`;
+  if (!photoBlobs.get(key)) {
+    // A link made before the photo was kept: make them again.
+    const old = photoUrls.get(key);
+    if (old) {
+      URL.revokeObjectURL(old);
+      photoUrls.delete(key);
+    }
+    await photoUrl(toy, gens, photo.id);
+  }
+  return photoBlobs.get(key) ?? null;
 }
 
 // Sharing ------------------------------------------------------------------------
@@ -351,4 +377,30 @@ export async function setOptOut(connectionId: string, toyId: string, out: boolea
 export async function theyShareToys(keys: StoredKeys, ownerId: string): Promise<boolean> {
   const { data } = await db.from('toy_shares').select('owner_id').eq('owner_id', ownerId).eq('recipient_id', keys.userId).maybeSingle();
   return Boolean(data);
+}
+
+// New gear badge (Michael, Nov 29) --------------------------------------------------
+// When you last looked at each person's shared gear is kept on this phone only.
+// A badge, never a notification, so a big upload doesn't send a stream of alerts.
+
+const SEEN_KEY = 'ember.gearSeen';
+
+export function markGearSeen(ownerId: string, now = new Date().toISOString()): void {
+  writeJson(SEEN_KEY, { ...(readJson<Record<string, string>>(SEEN_KEY) ?? {}), [ownerId]: now });
+}
+
+/** Whether any item is newer than when you last looked. Pure, for tests. */
+export function hasNewGear(created: string[], seenAt: string | undefined): boolean {
+  return created.some((c) => !seenAt || c > seenAt);
+}
+
+/** The people (of those given) who added gear you haven't looked at yet. Only gear shared with you can be read. */
+export async function peopleWithNewGear(ownerIds: string[]): Promise<Set<string>> {
+  if (!ownerIds.length) return new Set();
+  const { data, error } = await db.from('toys').select('owner_id, created_at').in('owner_id', ownerIds);
+  if (error) return new Set();
+  const seen = readJson<Record<string, string>>(SEEN_KEY) ?? {};
+  const byOwner = new Map<string, string[]>();
+  for (const r of data ?? []) byOwner.set(r.owner_id, [...(byOwner.get(r.owner_id) ?? []), r.created_at]);
+  return new Set([...byOwner].filter(([owner, created]) => hasNewGear(created, seen[owner])).map(([owner]) => owner));
 }

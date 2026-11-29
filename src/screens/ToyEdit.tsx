@@ -15,7 +15,7 @@ import {
   loadToyRing,
   MAX_PHOTOS,
   photosOf,
-  photoUrl,
+  photoBlob,
   playTypes,
   thumbOf,
   type Thumb,
@@ -99,9 +99,9 @@ export function ToyEdit() {
     setError('');
     try {
       if (kept[0] && toy) {
-        const url = await photoUrl(toy, gens, kept[0].id);
-        if (!url) throw new Error();
-        setCropping(await (await fetch(url)).blob());
+        const blob = await photoBlob(toy, gens, kept[0].id);
+        if (!blob) throw new Error();
+        setCropping(blob);
       } else if (added[0]) setCropping(new Blob([added[0].bytes as BlobPart], { type: 'image/jpeg' }));
     } catch {
       setError("Ember couldn't open that photo. Please try again.");

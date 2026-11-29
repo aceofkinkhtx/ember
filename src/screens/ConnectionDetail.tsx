@@ -7,6 +7,8 @@ import { SharePanel } from '../components/intake/SharePanel';
 import { ConnectionToys } from '../components/toys/ConnectionToys';
 import { readSharedProfile, type SharedProfile } from '../lib/intake';
 import { unreadCounts } from '../lib/messages';
+import { peopleWithNewGear, theyShareToys } from '../lib/toys';
+import { SceneHistory } from './History';
 import { listNegotiations, liveItems, type Negotiation } from '../lib/negotiations';
 import { AccountError, cardFor, listConnections, rolesFit, setConnectionStatus, setMyRole, type Connection, type Role } from '../lib/account';
 import { useAccount } from '../state/account';
@@ -17,7 +19,6 @@ import { connectionSummary, displayName } from './Connections';
 // fill in here as later milestones land.
 
 const comingSections = [
-  { title: 'History', body: 'Debriefs, check-ins and what changed after each scene, so the next one starts smarter.' },
   { title: 'Progress', body: 'How your play has grown over time: new yeses, softened limits and favorite moments.' }
 ];
 
@@ -118,6 +119,7 @@ export function ConnectionDetail() {
       </div>
 
       <MessagesLink connection={connection} name={name} />
+      <GearLink connection={connection} name={name} />
 
       <section className="card stack" aria-label="Roles">
         <RolePicker label={`Your role with ${name}`} value={connection.myRole} onChange={changeRole} discreet={settings.discreet} />
@@ -156,6 +158,7 @@ export function ConnectionDetail() {
 
       {connection.status === 'active' && <Proposals connection={connection} name={name} />}
       <ConnectionToys connection={connection} name={name} />
+      <SceneHistory connection={connection} />
 
       {comingSections.map((s) => (
         <section key={s.title} className="card">
@@ -226,6 +229,25 @@ function MessagesLink({ connection, name }: { connection: Connection; name: stri
         Locked on your phones. Ember can't read them.
       </p>
     </section>
+  );
+}
+
+/** Their gear, when they share it, with "New gear" if they added some since you last looked (Michael, Nov 29). */
+function GearLink({ connection, name }: { connection: Connection; name: string }) {
+  const { keys } = useAccount();
+  const [shared, setShared] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!keys) return;
+    void theyShareToys(keys, connection.otherId).then(setShared);
+    void peopleWithNewGear([connection.otherId]).then((s) => setFresh(s.has(connection.otherId)));
+  }, [keys, connection.otherId]);
+  if (!shared) return null;
+  return (
+    <Link to={`/connections/${connection.id}/gear`} className="btn btn-outline btn-block">
+      See {name}'s gear
+      {fresh ? <span className="chip" style={{ marginLeft: 8 }}>New gear</span> : null}
+    </Link>
   );
 }
 
