@@ -58,3 +58,30 @@ describe("the bottom's copy of the record", () => {
     expect(JSON.stringify(planToSend(full, true, true))).not.toContain('Private to the Top');
   });
 });
+
+describe("a Peer's copy of a design", () => {
+  it("keeps the shape and activities, and drops the partner, notes, gear, dates and records", async () => {
+    const { designForPeer } = await import('./scenes');
+    const s = {
+      ...scene,
+      title: 'Scene with Wren',
+      connectionId: 'c1',
+      partnerId: 'u1',
+      partnerName: 'Wren',
+      date: '2026-12-01',
+      startTime: '20:00',
+      location: 'Home',
+      notes: 'Wren likes it slow',
+      gearIds: ['g1'],
+      kept: { x: { reason: 'r', at: 'now' } },
+      share: { id: 'v1', sharedAt: 'now' },
+      phases: [{ id: 'p', type: 'arrival', beats: [{ id: 'b', title: 'Settle', minutes: 5, steps: [{ id: 's', activityId: 'cuddling', do: 'Hold close', notes: 'private', gearId: 'g1' }] }] }]
+    } as unknown as Scene;
+    const copy = designForPeer(s, 'River');
+    const text = JSON.stringify(copy);
+    for (const gone of ['Wren', 'Home', 'private', 'g1', 'Private to the Top', '2026-12-01']) expect(text).not.toContain(gone);
+    expect(copy.title).toBe('A design from River');
+    expect(copy.phases[0].beats[0].steps[0]).toMatchObject({ activityId: 'cuddling', do: 'Hold close' });
+    expect(copy.peerShare).toEqual({ from: 'River' });
+  });
+});

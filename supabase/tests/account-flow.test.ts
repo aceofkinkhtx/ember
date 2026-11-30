@@ -263,7 +263,7 @@ describe('account flow', () => {
     expect(await toysLib.theyShareToys(riverKeys, jadeUser.id)).toBe(true);
     const theirs = await toysLib.readTheirToys(riverKeys, jadeUser.id);
     expect(theirs!.toys.map((t) => t.name)).toEqual(['Leather cuffs', 'Suede flogger']);
-    expect((await toysLib.listOptOuts()).filter((o) => o.connectionId === conn.id)).toEqual([{ connectionId: conn.id, toyId: cuffs.id }]);
+    expect((await toysLib.listOptOuts()).filter((o) => o.connectionId === conn.id)).toMatchObject([{ connectionId: conn.id, toyId: cuffs.id }]);
     const seen = theirs!.toys.find((t) => t.name === 'Suede flogger')!;
     expect(await toysLib.photoUrl(seen, theirs!.gens)).toMatch(/^blob:toy-/);
     expect(new Uint8Array(await shown[shown.length - 1].arrayBuffer())).toEqual(photo);

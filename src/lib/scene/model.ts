@@ -156,6 +156,8 @@ export interface Scene {
   checkAskedAt?: string;
   /** Live Scene Mode (M6): the consent snapshot, clock and log once the scene starts. */
   live?: LiveState;
+  /** A copy a Peer sent (Nov 29): it goes to the library, not to a scene with them. */
+  peerShare?: { from: string };
   createdAt: string;
   updatedAt: string;
 }

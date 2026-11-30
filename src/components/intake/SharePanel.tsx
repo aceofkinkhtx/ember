@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccountError, cardFor, listConnections, type Connection } from '../../lib/account';
+import { AccountError, cardFor, listConnections, scenePartners, type Connection } from '../../lib/account';
 import { listShares, setShare, type Scope } from '../../lib/intake';
 import { useAccount } from '../../state/account';
 import { useSettings } from '../../state/settings';
@@ -39,7 +39,7 @@ export function SharePanel({ only }: { only?: string }) {
     if (!keys) return;
     Promise.all([listConnections(keys, cardFor(settings.identity)), listShares(keys)])
       .then(([conns, list]) => {
-        setPeople(conns.filter((c) => c.status !== 'ended' && c.myRole !== 'top' && (!only || c.otherId === only)));
+        setPeople(scenePartners(conns).filter((c) => c.status !== 'ended' && c.myRole !== 'top' && (!only || c.otherId === only)));
         setShares(Object.fromEntries(list.map((s) => [s.recipientId, s.scope])));
       })
       .catch(() => setPeople([]));

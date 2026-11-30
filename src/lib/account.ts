@@ -335,7 +335,7 @@ export interface CreatedInvite {
 
 export async function createInvite(
   keys: StoredKeys,
-  opts: { kind: InviteKind; role: Role; path: IntakePath | null; note: InviteNote }
+  opts: { kind: InviteKind; role: Role; path: IntakePath | null; note: InviteNote; peer?: boolean }
 ): Promise<CreatedInvite> {
   // The key that opens the note travels after the "#" in the link, which
   // browsers never send to a server.
@@ -347,7 +347,8 @@ export async function createInvite(
       kind: opts.kind,
       inviter_role: opts.role,
       suggested_path: opts.path,
-      sealed_note: await lock(JSON.stringify(opts.note), noteKey)
+      sealed_note: await lock(JSON.stringify(opts.note), noteKey),
+      ...(opts.peer ? { connection_kind: 'peer' } : {})
     })
     .select('code, expires_at')
     .single();
@@ -364,6 +365,8 @@ export interface InviteInfo {
   note: InviteNote | null;
   expired: boolean;
   used: boolean;
+  /** An invite to be Peers (Nov 29). */
+  peer: boolean;
 }
 
 export async function lookupInvite(code: string, noteKey?: string): Promise<InviteInfo | null> {
@@ -386,7 +389,11 @@ export async function lookupInvite(code: string, noteKey?: string): Promise<Invi
     inviterPublicKey: row.inviter_public_key as string,
     note,
     expired: Boolean(row.expired),
-    used: Boolean(row.used)
+    used: Boolean(row.used),
+    peer: await db.rpc('get_invite_kind', { invite_code: code.trim().toUpperCase() }).then(
+      (r) => r.data === 'peer',
+      () => false
+    )
   };
 }
 
@@ -522,8 +529,16 @@ async function writeCard(keys: StoredKeys, connectionId: string, sharedKey: stri
     });
 }
 
+/** A scene partner, or a Peer: messages, gear and designs only (Michael, Nov 29). */
+export type ConnectionKind = 'scene' | 'peer';
+
+export const isPeer = (c: { kind?: ConnectionKind }) => c.kind === 'peer';
+/** The people you can design, propose and run scenes with, or share your profile with. */
+export const scenePartners = <T extends { kind?: ConnectionKind }>(all: T[]): T[] => all.filter((c) => !isPeer(c));
+
 export interface Connection {
   id: string;
+  kind: ConnectionKind;
   /** Your role with this person, and theirs. Each person sets their own. */
   myRole: Role;
   theirRole: Role;
@@ -546,7 +561,16 @@ export interface Connection {
  */
 export async function listConnections(keys: StoredKeys, me: Card): Promise<Connection[]> {
   const [conns, keyRows, cards, accepted] = await Promise.all([
-    db.from('connections').select('id, user_a, user_b, role_a, role_b, status, paused_by, created_at').order('created_at', { ascending: false }),
+    db
+      .from('connections')
+      .select('id, user_a, user_b, role_a, role_b, status, paused_by, created_at, kind')
+      .order('created_at', { ascending: false })
+      .then(async (r) =>
+        // Until the database knows about Peers, every connection is a scene partner.
+        r.error?.code === '42703'
+          ? await db.from('connections').select('id, user_a, user_b, role_a, role_b, status, paused_by, created_at').order('created_at', { ascending: false })
+          : r
+      ),
     db.from('connection_keys').select('connection_id, wrapped_key').eq('user_id', keys.userId),
     db.from('connection_cards').select('connection_id, user_id, sealed_card'),
     // Requests you accepted carry the sender's card, locked for you. It stands
@@ -566,6 +590,7 @@ export async function listConnections(keys: StoredKeys, me: Card): Promise<Conne
       const wrapped = keyRows.data?.find((k) => k.connection_id === c.id)?.wrapped_key;
       const base = {
         id: c.id,
+        kind: ((c as { kind?: string }).kind === 'peer' ? 'peer' : 'scene') as ConnectionKind,
         myRole,
         theirRole,
         mySide,
@@ -682,9 +707,9 @@ export async function lookupPersonalCode(code: string): Promise<CodeOwner | null
 }
 
 /** Sends your scene name and pronouns, locked so only the code's owner can read them. */
-export async function sendRequest(code: string, owner: CodeOwner, myRole: Role, me: Card): Promise<void> {
+export async function sendRequest(code: string, owner: CodeOwner, myRole: Role, me: Card, peer = false): Promise<void> {
   const card = await sealFor(JSON.stringify(me), owner.publicKey);
-  const { error } = await db.rpc('send_request', { personal_code: cleanCode(code), my_role: myRole, card });
+  const { error } = await db.rpc('send_request', { personal_code: cleanCode(code), my_role: myRole, card, ...(peer ? { as_peer: true } : {}) });
   if (error) throw new AccountError(friendly(error.message));
 }
 
@@ -693,6 +718,8 @@ export interface IncomingRequest {
   fromRole: Role;
   from: Card | null;
   sentAt: string;
+  /** They asked to be Peers (Nov 29). */
+  peer: boolean;
 }
 
 export interface OutgoingRequest {
@@ -702,10 +729,13 @@ export interface OutgoingRequest {
 }
 
 export async function listRequests(keys: StoredKeys): Promise<{ incoming: IncomingRequest[]; outgoing: OutgoingRequest[] }> {
-  const { data, error } = await db
-    .from('connection_requests')
-    .select('id, from_id, to_id, from_role, sealed_card, status, created_at')
-    .order('created_at', { ascending: false });
+  const cols = 'id, from_id, to_id, from_role, sealed_card, status, created_at';
+  type Row = { id: string; from_id: string; to_id: string; from_role: string; sealed_card: string; status: string; created_at: string; connection_kind?: string };
+  let res = await db.from('connection_requests').select(`${cols}, connection_kind`).order('created_at', { ascending: false });
+  // Until the database knows about Peers, every request is for a scene partner.
+  if (res.error?.code === '42703') res = (await db.from('connection_requests').select(cols).order('created_at', { ascending: false })) as typeof res;
+  const { error } = res;
+  const data = res.data as Row[] | null;
   if (error) throw new AccountError(friendly(error.message));
   const rows = data ?? [];
   const incoming = await Promise.all(
@@ -718,7 +748,7 @@ export async function listRequests(keys: StoredKeys): Promise<{ incoming: Incomi
         } catch {
           from = null;
         }
-        return { id: r.id, fromRole: r.from_role as Role, from, sentAt: r.created_at };
+        return { id: r.id, fromRole: r.from_role as Role, from, sentAt: r.created_at, peer: (r as { connection_kind?: string }).connection_kind === 'peer' };
       })
   );
   const outgoing = rows

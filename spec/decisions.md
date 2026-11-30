@@ -12,6 +12,18 @@ Decisions Michael made outside the spec tabs, newest first. The spec still wins 
 - **Privacy fix:** a design sent after the scene ("Send the real design") and a design sent as a request no longer carry the scene's live record (the Top's in-scene log and their own pre-scene check). The screen already promised "Your records stay with you."
 - **Short debrief for the bottom** (comes first): up to 3 favorite moments, up to 3 least favorite, and notes. A moment can be in only one list. "Use the full debrief instead" is a tap away; only the full one can suggest profile changes. The 3-tap check-in right after and the 3 daily follow-ups stay as they are (safety floor 4).
 - **Their gear, any time:** a connection who shares their gear has "See (name)'s gear" near the top of their page, opening its own page. **"New gear"** shows next to their name in Connections and on that button when they've added an item since you last looked. It's kept on your phone only, and never sends a notification.
+- **Peers** (Michael): a second kind of connection, called "Peer". Anyone can be Peers: two Tops, two bottoms, two S/switches or any mix, and their roles never have to fit.
+  - **What Peers share:** messages, gear and designs only. Never profiles (intake), SceneVibes, scene requests, check-ins or history. The database enforces this, not just the screens (`20261129000000_peers.sql` and `20261129000100_peer_invite_kind.sql`).
+  - **Connecting:** "Invite a Peer" is a third choice in Invite someone. With someone's personal code, you choose "As scene partners" or "As Peers". The join screen and request card say it's a Peer connection.
+  - **Peers in Connections:** their own "Peers" list under scene partners, with "New gear" badges too. A Peer's page has Messages, their gear, your gear sharing and Designs, and nothing about roles, profiles, proposals or history. "Not for me" doesn't apply, since Peers never share scenes.
+  - **Designs:** "Send a copy to (name)" on a Peer's page. The copy carries the shape and the activities, never the partner's name, notes, gear, date, place or records. The Peer sees it under "Designed for you" and chooses "Save to my library" or "No thanks".
+  - **Changing kind:** a Peer invite between two people who are already scene partners is refused, and the other way round ("You are already connected"). To change, end the connection and invite again.
+  - **Scene partner choices** (designing a scene, proposing one, sharing your profile) list scene partners only.
+- **Co-Tops: planned, not built** (Michael approved Claude's consent approach):
+  - The lead Top invites a Co-Top who is connected to them (as a Peer or scene partner) and who is also a scene partner of the bottom.
+  - The bottom approves the Co-Top for each scene. Without the bottom's yes, there's no Co-Top.
+  - The Co-Top sees the bottom's profile only if the bottom shares it with them, the usual way.
+  - Both Tops do the Top part of the pre-scene check, both get the bottom's red and yellows, either can pause or call red, and both get the check-ins and the bottom's debrief.
 - **Gear thumbnail fix:** "Adjust the thumbnail" now works on saved gear (the site's security rules blocked the app from reading back a saved photo). The same fix makes gear photos appear in Download my data again.
 
 ## Nov 27, 2026

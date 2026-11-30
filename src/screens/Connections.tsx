@@ -63,6 +63,7 @@ export function displayName(c: Connection): string {
 }
 
 export function connectionSummary(c: Connection, discreet: boolean): string {
+  if (c.kind === 'peer') return [c.them?.pronouns, 'Peer', `Since ${shortDate(c.since)}`].filter(Boolean).join(' · ');
   return [c.them?.pronouns, `You: ${roleLabel(c.myRole, discreet)}`, `Them: ${roleLabel(c.theirRole, discreet)}`, `Since ${shortDate(c.since)}`]
     .filter(Boolean)
     .join(' · ');
@@ -134,10 +135,13 @@ function ConnectionsSignedIn({ title }: { title: string }) {
   const pending = invites.filter((i) => i.kind === 'account' && !i.used && new Date(i.expiresAt) > new Date());
   const isTop = settings.activeRole === 'top';
   // Ended connections leave both lists; only a new invite brings them back.
-  const active = (connections ?? []).filter((c) => c.status !== 'ended');
+  const everyone = (connections ?? []).filter((c) => c.status !== 'ended');
+  // Peers get their own list below scene partners (Michael, Nov 29).
+  const active = everyone.filter((c) => c.kind !== 'peer');
+  const peers = everyone.filter((c) => c.kind === 'peer');
   // "New gear" next to a name, never a notification (Michael, Nov 29).
   const [newGear, setNewGear] = useState<Set<string>>(new Set());
-  const otherIds = active.map((c) => c.otherId).join(',');
+  const otherIds = everyone.map((c) => c.otherId).join(',');
   useEffect(() => {
     void peopleWithNewGear(otherIds ? otherIds.split(',') : []).then(setNewGear);
   }, [otherIds]);
@@ -250,6 +254,38 @@ function ConnectionsSignedIn({ title }: { title: string }) {
           </ul>
         )}
       </section>
+
+      {peers.length > 0 && (
+        <section className="stack" aria-labelledby="peers-title">
+          <h2 id="peers-title" className="eyebrow">
+            Peers
+          </h2>
+          <p className="note" style={{ margin: 0 }}>
+            Messages, gear and designs. No profiles or scenes.
+          </p>
+          <ul className="person-list">
+            {sorted(peers, sort).map((c) => (
+              <li key={c.id}>
+                <Link to={`/connections/${c.id}`} className="card person" style={{ color: 'inherit', textDecoration: 'none', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Avatar ownerId={c.otherId} photo={c.them?.photo} name={displayName(c)} />
+                  <div style={{ flex: 1 }}>
+                    <div className="person-name">
+                      {displayName(c)}
+                      {newGear.has(c.otherId) && (
+                        <span className="chip" style={{ marginLeft: 8, fontSize: 12 }}>
+                          New gear
+                        </span>
+                      )}
+                    </div>
+                    <div className="note">{connectionSummary(c, settings.discreet)}</div>
+                  </div>
+                  {c.status === 'paused' ? <span className="chip">Paused</span> : <span aria-hidden="true">›</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <MyCode />
 
@@ -419,6 +455,8 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
   const { settings } = useSettings();
   const { keys } = useAccount();
   const [kind, setKind] = useState<InviteKind>('account');
+  // A Peer invite is an account invite that makes a Peer connection (Nov 29).
+  const [peer, setPeer] = useState(false);
   const [path, setPath] = useState<IntakePath>('detailed');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -437,8 +475,9 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
         await createInvite(keys, {
           kind,
           role,
-          path: role !== 'bottom' ? path : null,
-          note: { name: me.name, pronouns: me.pronouns, message: message.trim() }
+          path: role !== 'bottom' && !peer ? path : null,
+          note: { name: me.name, pronouns: me.pronouns, message: message.trim() },
+          peer: kind === 'account' && peer
         })
       );
     } catch (err) {
@@ -460,11 +499,22 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
             <div className="stack" role="radiogroup" aria-label="Kind of invite">
               {(
                 [
-                  ['account', 'Invite to Ember', 'They make an account and you stay connected.'],
+                  ['account', 'Invite a scene partner', 'They make an account and you stay connected, to plan scenes together.'],
+                  ['peer', 'Invite a Peer', 'A fellow Top, bottom or S/switch. You share messages, gear and designs, never profiles or scenes.'],
                   ['guest', 'Send a guest link', 'They answer in the browser, with nothing to install.']
                 ] as const
               ).map(([id, label, desc]) => (
-                <button key={id} type="button" className="choice" role="radio" aria-checked={kind === id} onClick={() => setKind(id)}>
+                <button
+                  key={id}
+                  type="button"
+                  className="choice"
+                  role="radio"
+                  aria-checked={id === 'peer' ? kind === 'account' && peer : id === 'account' ? kind === 'account' && !peer : kind === id}
+                  onClick={() => {
+                    setKind(id === 'peer' ? 'account' : id);
+                    setPeer(id === 'peer');
+                  }}
+                >
                   <span>
                     <span className="choice-word">{label}</span>
                     <span className="choice-desc" style={{ display: 'block' }}>
@@ -475,9 +525,9 @@ function InviteSheet({ onClose }: { onClose: () => void }) {
               ))}
             </div>
 
-            <RolePicker label="Your role with them" value={role} onChange={setRole} discreet={settings.discreet} />
+            <RolePicker label={peer && kind === 'account' ? 'Your usual role' : 'Your role with them'} value={role} onChange={setRole} discreet={settings.discreet} />
 
-            {role !== 'bottom' && (
+            {role !== 'bottom' && !(peer && kind === 'account') && (
               <fieldset className="field">
                 <legend className="field-label">Suggested way to answer</legend>
                 <span className="field-hint">They can switch anytime.</span>
@@ -680,10 +730,11 @@ function MyCode() {
 function IncomingCard({ request, onDone }: { request: IncomingRequest; onDone: () => void }) {
   const { settings } = useSettings();
   const { keys } = useAccount();
-  const [myRole, setMyRole] = useState<Role>(complement(request.fromRole));
+  const [myRole, setMyRole] = useState<Role>(request.peer ? request.fromRole : complement(request.fromRole));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const fits = rolesFit(request.fromRole, myRole);
+  // Peers' roles never have to fit (Nov 29).
+  const fits = request.peer || rolesFit(request.fromRole, myRole);
   const name = request.from?.name || 'Someone';
 
   async function answer(a: { accept: true } | { accept: false; block: boolean }) {
@@ -707,10 +758,14 @@ function IncomingCard({ request, onDone }: { request: IncomingRequest; onDone: (
           {request.from?.pronouns ? ` (${request.from.pronouns})` : ''}
         </div>
         <div className="note">
-          Wants to connect as {roleLabel(request.fromRole, settings.discreet)} · Sent {shortDate(request.sentAt)}
+          {request.peer
+            ? `Wants to be Peers (they're ${roleLabel(request.fromRole, settings.discreet)})`
+            : `Wants to connect as ${roleLabel(request.fromRole, settings.discreet)}`}{' '}
+          · Sent {shortDate(request.sentAt)}
         </div>
       </div>
-      <RolePicker label={`Your role with ${name}`} value={myRole} onChange={setMyRole} discreet={settings.discreet} />
+      <RolePicker label={request.peer ? 'Your usual role' : `Your role with ${name}`} value={myRole} onChange={setMyRole} discreet={settings.discreet} />
+      {request.peer && <p className="note">Peers share messages, gear and designs, never profiles or scenes.</p>}
       {!fits && <p className="note">Those roles don't fit together. One of you needs to Top or S/switch, and the other to bottom or S/switch.</p>}
       {error && <p className="note error" role="alert">{error}</p>}
       <button type="button" className="btn btn-primary btn-block" disabled={busy || !fits} onClick={() => answer({ accept: true })}>

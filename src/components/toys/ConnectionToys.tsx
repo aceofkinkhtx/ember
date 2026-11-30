@@ -92,6 +92,8 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
   const keptByMe = mine.filter((t) => outs.some((o) => o.toyId === t.id && o.setBy === keys?.userId));
   const refusedByThem = mine.filter((t) => outs.some((o) => o.toyId === t.id && o.setBy === connection.otherId));
   const mineNotForMe = (t: Toy) => outs.some((o) => o.toyId === t.id && o.setBy === keys?.userId);
+  // Peers never share scenes, so "Not for me" and "kept out of scenes" don't apply (Nov 29).
+  const peer = connection.kind === 'peer';
 
   return (
     <section className="card stack" aria-label="Gear">
@@ -102,7 +104,9 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
             label={`Share my gear with ${name}`}
             description={
               sharing
-                ? 'They can look through your collection when they design a scene with you.'
+                ? peer
+                  ? 'They can look through your collection any time.'
+                  : 'They can look through your collection when they design a scene with you.'
                 : 'Off. Your collection stays private to you.'
             }
             checked={sharing}
@@ -114,12 +118,12 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
           You haven't added any gear. <Link to="/toys/new">Add one</Link> to share it with {name}.
         </p>
       )}
-      {!theirsOnly && keptByMe.length > 0 && (
+      {!theirsOnly && !peer && keptByMe.length > 0 && (
         <p className="note" style={{ margin: 0 }}>
           You keep out of scenes with {name}: {keptByMe.map((t) => t.name).join(', ')}. Change this on each item in <Link to="/toys">your gear</Link>.
         </p>
       )}
-      {!theirsOnly && refusedByThem.length > 0 && (
+      {!theirsOnly && !peer && refusedByThem.length > 0 && (
         <p className="note" style={{ margin: 0 }}>
           {name} marked "Not for me": {refusedByThem.map((t) => t.name).join(', ')}. These stay out of your scenes together, and only {name} can change that.
         </p>
@@ -139,13 +143,15 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
             <div className="field-label" style={{ fontSize: 16 }}>
               {name}'s gear
             </div>
-            <p className="note" style={{ margin: 0 }}>
-              Tap "Not for me" on anything you never want used with you. It stays out of every scene with {name} until you change it here.
-            </p>
+            {!peer && (
+              <p className="note" style={{ margin: 0 }}>
+                Tap "Not for me" on anything you never want used with you. It stays out of every scene with {name} until you change it here.
+              </p>
+            )}
             <ToyGrid
               toys={theirs.toys}
               gens={theirs.gens}
-              below={(t) => {
+              below={peer ? undefined : (t) => {
                 const out = mineNotForMe(t);
                 return (
                   <button

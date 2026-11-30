@@ -36,7 +36,8 @@ const guestInvite: account.InviteInfo = {
   inviterPublicKey: 'pk-river',
   note: { name: 'River', pronouns: 'they/them', message: 'Looking forward to Saturday.' },
   expired: false,
-  used: false
+  used: false,
+  peer: false
 };
 
 function visit(path: string) {

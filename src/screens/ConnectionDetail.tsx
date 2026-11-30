@@ -9,6 +9,7 @@ import { readSharedProfile, type SharedProfile } from '../lib/intake';
 import { unreadCounts } from '../lib/messages';
 import { peopleWithNewGear, theyShareToys } from '../lib/toys';
 import { SceneHistory } from './History';
+import { PeerDesigns } from '../components/scene/PeerDesigns';
 import { listNegotiations, liveItems, type Negotiation } from '../lib/negotiations';
 import { AccountError, cardFor, listConnections, rolesFit, setConnectionStatus, setMyRole, type Connection, type Role } from '../lib/account';
 import { useAccount } from '../state/account';
@@ -103,6 +104,8 @@ export function ConnectionDetail() {
 
   const name = displayName(connection);
   const paused = connection.status === 'paused';
+  // Peers (Nov 29): messages, gear and designs only. No roles, profiles, proposals or history.
+  const peer = connection.kind === 'peer';
 
   return (
     <main className="screen">
@@ -121,14 +124,25 @@ export function ConnectionDetail() {
       <MessagesLink connection={connection} name={name} />
       <GearLink connection={connection} name={name} />
 
-      <section className="card stack" aria-label="Roles">
+      {peer && (
+        <section className="card stack" style={{ gap: 6 }} aria-label="Peer">
+          <div className="eyebrow">Peer</div>
+          <p className="note" style={{ margin: 0 }}>
+            You and {name} share messages, gear and designs. Profiles and scenes stay with scene partners.
+          </p>
+        </section>
+      )}
+
+      {peer && <PeerDesigns connection={connection} name={name} />}
+
+      {!peer && <section className="card stack" aria-label="Roles">
         <RolePicker label={`Your role with ${name}`} value={connection.myRole} onChange={changeRole} discreet={settings.discreet} />
         <p className="note">
           Each of you chooses your own role. With a S/switch, whoever designs a scene picks the role they design it as.
         </p>
-      </section>
+      </section>}
 
-      {connection.theirRole !== 'top' && (
+      {!peer && connection.theirRole !== 'top' && (
         <section className="stack" aria-labelledby="their-profile">
           <h2 id="their-profile" className="eyebrow">
             {name}'s profile
@@ -149,18 +163,18 @@ export function ConnectionDetail() {
         </section>
       )}
 
-      {connection.myRole !== 'top' && (
+      {!peer && connection.myRole !== 'top' && (
         <section className="card stack" aria-label="Your sharing">
           <div className="eyebrow">Your profile</div>
           <SharePanel only={connection.otherId} />
         </section>
       )}
 
-      {connection.status === 'active' && <Proposals connection={connection} name={name} />}
+      {!peer && connection.status === 'active' && <Proposals connection={connection} name={name} />}
       <ConnectionToys connection={connection} name={name} />
-      <SceneHistory connection={connection} />
+      {!peer && <SceneHistory connection={connection} />}
 
-      {comingSections.map((s) => (
+      {!peer && comingSections.map((s) => (
         <section key={s.title} className="card">
           <div className="eyebrow">{s.title}</div>
           <p className="note">{s.body}</p>

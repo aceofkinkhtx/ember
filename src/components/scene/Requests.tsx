@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AccountError, cardFor, listConnections, type Connection } from '../../lib/account';
 import { adaptScene } from '../../lib/scene/adapt';
-import { acceptSceneRequest, declineSceneRequest, listIncomingRequests, type IncomingRequest } from '../../lib/scenes';
+import { acceptSceneRequest, declineSceneRequest, listIncomingRequests, saveSharedDesign, type IncomingRequest } from '../../lib/scenes';
 import { useAccount } from '../../state/account';
 import { loadSceneData } from '../../state/sceneContext';
 import { useSettings } from '../../state/settings';
@@ -42,6 +42,12 @@ export function SceneRequests() {
     setBusy(request.id);
     setError('');
     try {
+      // A Peer's copy goes to your library, not into a scene with them (Nov 29).
+      if (request.scene.peerShare || from.kind === 'peer') {
+        const saved = await saveSharedDesign(keys, request);
+        navigate(`/scenes/${saved.id}`);
+        return;
+      }
       const role = request.scene.role === 'bottom' ? 'top' : 'bottom';
       const data = await loadSceneData(keys, settings, from.id, from.otherId, role);
       const { scene, changes } = adaptScene(
@@ -93,12 +99,13 @@ export function SceneRequests() {
             {sceneFacts(request.scene)}
             {request.scene.date ? `, for ${new Date(`${request.scene.date}T12:00`).toLocaleDateString()}` : ''}
           </span>
+          {(request.scene.peerShare || from.kind === 'peer') && <span className="note">A copy from your Peer, for your library.</span>}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={() => void accept(request, from)}>
-              Accept and edit
+              {request.scene.peerShare || from.kind === 'peer' ? 'Save to my library' : 'Accept and edit'}
             </button>
             <button type="button" className="btn btn-quiet" disabled={busy !== null} onClick={() => void pass(request)}>
-              Pass
+              {request.scene.peerShare || from.kind === 'peer' ? 'No thanks' : 'Pass'}
             </button>
           </div>
         </article>

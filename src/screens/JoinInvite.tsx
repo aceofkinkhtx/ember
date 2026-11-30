@@ -35,12 +35,14 @@ export function JoinInvite() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  // With a personal code, you can ask to be Peers instead (Nov 29).
+  const [asPeer, setAsPeer] = useState(false);
 
   useEffect(() => {
     (async () => {
       const invite = await lookupInvite(code, hash.slice(1) || undefined);
       if (invite) {
-        setMyRole(complement(invite.inviterRole));
+        setMyRole(invite.peer ? invite.inviterRole : complement(invite.inviterRole));
         return setFound({ kind: 'invite', invite });
       }
       const owner = await lookupPersonalCode(code);
@@ -60,7 +62,8 @@ export function JoinInvite() {
   const who = invite ? invite.note?.name || 'Someone' : owner?.sceneName ?? '';
   const pronouns = invite?.note?.pronouns;
   const theirRole = invite?.inviterRole ?? owner?.role ?? 'top';
-  const fits = rolesFit(theirRole, myRole);
+  const peer = invite ? invite.peer : asPeer;
+  const fits = peer || rolesFit(theirRole, myRole);
   const problem =
     found === null
       ? 'That code was not found. Check it and try again.'
@@ -83,7 +86,7 @@ export function JoinInvite() {
         navigate('/connections', { replace: true });
         return;
       }
-      await sendRequest(code, found.owner, myRole, me);
+      await sendRequest(code, found.owner, myRole, me, asPeer);
       setSent(true);
     } catch (err) {
       setError(err instanceof AccountError ? err.message : "That didn't work. Please try again.");
@@ -111,7 +114,7 @@ export function JoinInvite() {
 
   return (
     <main className="screen">
-      <h1>{owner ? `Connect with ${who}` : "You're invited"}</h1>
+      <h1>{owner ? `Connect with ${who}` : invite?.peer ? "You're invited as a Peer" : "You're invited"}</h1>
       {found === undefined && !error && <p className="note">Looking up the code...</p>}
       {problem && <p className="card">{problem}</p>}
 
@@ -128,22 +131,44 @@ export function JoinInvite() {
             {invite?.note?.message && <p>"{invite.note.message}"</p>}
           </section>
 
+          {owner && (
+            <section className="card stack" role="radiogroup" aria-label="Kind of connection">
+              {(
+                [
+                  [false, 'As scene partners', 'To plan scenes together.'],
+                  [true, 'As Peers', 'Messages, gear and designs only. No profiles or scenes.']
+                ] as const
+              ).map(([id, label, desc]) => (
+                <button key={label} type="button" className="choice" role="radio" aria-checked={asPeer === id} onClick={() => setAsPeer(id)}>
+                  <span>
+                    <span className="choice-word">{label}</span>
+                    <span className="choice-desc" style={{ display: 'block' }}>
+                      {desc}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </section>
+          )}
+
           <section className="card stack">
-            <RolePicker label={`Your role with ${who}`} value={myRole} onChange={setMyRole} discreet={settings.discreet} />
+            <RolePicker label={peer ? 'Your usual role' : `Your role with ${who}`} value={myRole} onChange={setMyRole} discreet={settings.discreet} />
             <p className="note">
-              {fits
+              {peer
+                ? 'Peers share messages, gear and designs. Profiles and scenes stay with scene partners.'
+                : fits
                 ? 'S/switch means either way: whoever designs a scene picks the role they design it as. You can change your role later.'
                 : "Those roles don't fit together. One of you needs to Top or S/switch, and the other to bottom or S/switch."}
             </p>
           </section>
 
-          <section className="card stack">
+          {!peer && <section className="card stack">
             <p>
               Ember helps partners plan scenes together: what you want, what's off limits, and how you like to be cared for
               afterward. You decide what each person can see.
             </p>
             <p className="note">Your answers are locked on your phone before they leave it. Not even Ember can read them.</p>
-          </section>
+          </section>}
 
           {account.status === 'signed-out' ? (
             <AccountForm intro={owner ? 'To send a request, create an account or sign in.' : 'To connect, create an account or sign in.'} />

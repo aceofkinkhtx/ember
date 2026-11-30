@@ -10,7 +10,7 @@ import { activities, categories, markOptions } from '../../data/activities';
 import { marksOf } from '../../lib/intake';
 import type { Toy } from '../../lib/toys';
 import { moved } from '../../components/scene/useReorder';
-import { AccountError, cardFor, listConnections, type Connection } from '../../lib/account';
+import { AccountError, cardFor, listConnections, scenePartners, type Connection } from '../../lib/account';
 import { customDesign, designOptions, suggestedPicks, type DesignRequest } from '../../lib/scene/designer';
 import type { Pick } from '../../lib/scene/model';
 import { activityOf, blocks, openContext, validate, warnings, withAgreed } from '../../lib/scene/rules';
@@ -151,7 +151,7 @@ export function SceneNew() {
   useEffect(() => {
     if (!keys) return;
     listConnections(keys, cardFor(settings.identity))
-      .then((all) => setPeople(all.filter((c) => c.status === 'active')))
+      .then((all) => setPeople(scenePartners(all).filter((c) => c.status === 'active')))
       .catch(() => setPeople([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keys]);

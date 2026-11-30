@@ -987,3 +987,74 @@ describe('scene negotiations', () => {
     expect((await admin.from('negotiations').select('id').eq('id', negId)).data).toEqual([]);
   });
 });
+
+// Peers (Nov 29): messages, gear and designs, never profiles, SceneVibes or scene requests.
+describe('peers', () => {
+  let fir: Person; // a Top
+  let elm: Person; // another Top, connected as a Peer
+  let yew: Person; // a third person, asking to be a Peer by personal code
+  let connId: string;
+  const peerCode = ('PEER' + run).toUpperCase().slice(0, 12);
+
+  beforeAll(async () => {
+    [fir, elm, yew] = await Promise.all([person('fir'), person('elm'), person('yew')]);
+    const { data, error } = await fir.db
+      .from('invites')
+      .insert({ created_by: fir.id, kind: 'account', inviter_role: 'top', connection_kind: 'peer' })
+      .select('code')
+      .single();
+    if (error) throw error;
+    expect((await anon.rpc('get_invite_kind', { invite_code: data!.code })).data).toBe('peer');
+    const accepted = await elm.db.rpc('accept_invite', { invite_code: data!.code, my_role: 'top' });
+    if (accepted.error) throw accepted.error;
+    connId = accepted.data as string;
+  }, 60_000);
+
+  it('can both be Tops, and nobody can change the kind', async () => {
+    const conn = await elm.db.from('connections').select('kind, role_a, role_b').eq('id', connId).single();
+    expect(conn.data).toEqual({ kind: 'peer', role_a: 'top', role_b: 'top' });
+    expect((await elm.db.from('connections').update({ kind: 'scene' }).eq('id', connId)).error).not.toBeNull();
+  });
+
+  it('can message, share gear and send designs', async () => {
+    const msg = await fir.db.from('messages').insert({ connection_id: connId, recipient_id: elm.id, sealed_for_recipient: 'hi', sealed_for_sender: 'hi' });
+    expect(msg.error).toBeNull();
+    expect((await fir.db.from('toy_shares').insert({ owner_id: fir.id, recipient_id: elm.id, wrapped_toy_key: 'k' })).error).toBeNull();
+    expect((await fir.db.from('scene_requests').insert({ to_id: elm.id, sealed_scene: 'a copy' })).error).toBeNull();
+  });
+
+  it("can't share a profile, a SceneVibe or start a scene request", async () => {
+    expect((await elm.db.from('profile_shares').insert({ owner_id: elm.id, recipient_id: fir.id, wrapped_profile_key: 'x' })).error).not.toBeNull();
+    expect((await fir.db.from('scene_vibes').insert({ recipient_id: elm.id, scene_ref: crypto.randomUUID(), sealed_vibe: 'v' })).error).not.toBeNull();
+    const neg = await fir.db.from('negotiations').insert({ connection_id: connId, other_id: elm.id, turn_id: elm.id, sealed_for_starter: 'a', sealed_for_other: 'b' });
+    expect(neg.error).not.toBeNull();
+  });
+
+  it("can't read a profile even if a share row existed", async () => {
+    await admin.from('profile_shares').insert({ owner_id: elm.id, recipient_id: fir.id, wrapped_profile_key: 'forced' });
+    await elm.db.from('intakes').insert({ owner_id: elm.id, sealed_intake: 'locked' });
+    expect((await fir.db.from('intakes').select('id').eq('owner_id', elm.id)).data).toEqual([]);
+  });
+
+  it('can be asked for by personal code, and a Peer invite never turns scene partners into Peers', async () => {
+    await fir.db.from('personal_codes').insert({ user_id: fir.id, code: peerCode, scene_name: 'Fir', role: 'top' });
+    expect((await yew.db.rpc('send_request', { personal_code: peerCode, my_role: 'top', card: 'sealed-yew', as_peer: true })).error).toBeNull();
+    const req = await fir.db.from('connection_requests').select('id, connection_kind').eq('from_id', yew.id).single();
+    expect(req.data?.connection_kind).toBe('peer');
+    const accepted = await fir.db.rpc('respond_request', { request_id: req.data!.id, accept: true });
+    expect(accepted.error).toBeNull();
+    const conn = await yew.db.from('connections').select('kind, role_a, role_b').eq('id', accepted.data).single();
+    expect(conn.data).toEqual({ kind: 'peer', role_a: 'top', role_b: 'top' });
+
+    // River and Jade are scene partners: a Peer invite between them is refused.
+    const inv = await river.db.from('invites').insert({ created_by: river.id, kind: 'account', inviter_role: 'top', connection_kind: 'peer' }).select('code').single();
+    const refused = await jade.db.rpc('accept_invite', { invite_code: inv.data!.code });
+    expect(refused.error?.message).toMatch(/already connected/);
+  });
+
+  it('still lets scene partners pair Top with Top refused', async () => {
+    const inv = await invite(yew, 'account', 'top');
+    const bad = await sol.db.rpc('accept_invite', { invite_code: inv.code, my_role: 'top' });
+    expect(bad.error).not.toBeNull();
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { cardFor, listConnections } from '../lib/account';
+import { cardFor, listConnections, scenePartners } from '../lib/account';
 import { useAccount } from '../state/account';
 import { useSettings } from '../state/settings';
 
@@ -17,7 +17,7 @@ export function useProposeTarget(): string {
     if (!keys) return;
     listConnections(keys, cardFor(settings.identity))
       .then((all) => {
-        const active = all.filter((c) => c.status === 'active');
+        const active = scenePartners(all).filter((c) => c.status === 'active');
         setTo(active.length === 1 ? `/connections/${active[0].id}/propose` : '/connections');
       })
       .catch(() => setTo('/connections'));

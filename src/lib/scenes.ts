@@ -90,6 +90,53 @@ export async function sendSceneRequest(keys: StoredKeys, scene: Scene): Promise<
   return saveScene(keys, { ...scene, request: { id: data.id, sentAt: data.created_at, status: 'sent' } });
 }
 
+/**
+ * A copy of a design for a Peer (Michael, Nov 29): the shape and the activities,
+ * none of your partner's details, your notes, gear, dates or records.
+ */
+export function designForPeer(scene: Scene, myName: string): Scene {
+  const copy: Scene = structuredClone(scene);
+  copy.connectionId = null;
+  copy.partnerId = null;
+  copy.partnerName = '';
+  copy.date = '';
+  copy.startTime = '';
+  copy.location = '';
+  copy.notes = '';
+  copy.intakeVersion = null;
+  copy.overrides = [];
+  copy.kept = {};
+  copy.gearIds = [];
+  copy.useSpecificGear = false;
+  copy.agreed = undefined;
+  copy.request = undefined;
+  copy.fromRequest = undefined;
+  copy.share = undefined;
+  copy.live = undefined;
+  copy.inLibrary = true;
+  if (copy.title.startsWith('Scene with ')) copy.title = `A design from ${myName || 'a Peer'}`;
+  for (const phase of copy.phases) for (const beat of phase.beats) beat.steps = beat.steps.map((s) => ({ ...s, notes: '', gearId: null }));
+  copy.peerShare = { from: myName };
+  return copy;
+}
+
+/** Sends a Peer a copy of a design. Your own copy is left as it is. */
+export async function sendDesignToPeer(scene: Scene, peerId: string, myName: string): Promise<void> {
+  const { data: pk } = await db.from('public_keys').select('public_key').eq('user_id', peerId).single();
+  if (!pk) throw new AccountError('Ember can only send this to someone you are connected to.');
+  const sealed = await sealFor(JSON.stringify(designForPeer(scene, myName)), pk.public_key);
+  const { error } = await db.from('scene_requests').insert({ to_id: peerId, sealed_scene: sealed });
+  if (error) throw new AccountError("Ember couldn't send this. Please try again.");
+}
+
+/** Saves a Peer's design to your library, as your own design with no partner. */
+export async function saveSharedDesign(keys: StoredKeys, request: IncomingRequest): Promise<Scene> {
+  const { peerShare: _p, ...rest } = request.scene;
+  void _p;
+  const mine: Scene = { ...rest, id: crypto.randomUUID(), inLibrary: true, connectionId: null, partnerId: null, partnerName: '' };
+  return acceptSceneRequest(keys, request, mine);
+}
+
 /** Designs your connections sent you that you haven't answered yet. */
 export async function listIncomingRequests(keys: StoredKeys): Promise<IncomingRequest[]> {
   const { data, error } = await db.from('scene_requests').select('id, from_id, sealed_scene, created_at').eq('to_id', keys.userId).eq('status', 'sent');
