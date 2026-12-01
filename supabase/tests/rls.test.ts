@@ -543,15 +543,14 @@ describe('toys', () => {
     expect((await moss.db.from('toy_shares').delete().eq('owner_id', kit.id).select()).data).toEqual([]);
   });
 
-  it('opt-outs: the owner, or the partner as "Not for me", and only who set one clears it', async () => {
+  it('"Not for me": only the partner sets it (never the owner, since Dec 1), and only who set it clears it', async () => {
     // A stranger can't, and nobody can set one in someone else's name.
     expect((await fen.db.from('toy_opt_outs').insert({ connection_id: connId, toy_id: toyId })).error).not.toBeNull();
     expect((await moss.db.from('toy_opt_outs').insert({ connection_id: connId, toy_id: toyId, set_by: kit.id })).error).not.toBeNull();
-    // The owner keeps it out; the partner marks it "Not for me" (Kit shares with Moss).
-    expect((await kit.db.from('toy_opt_outs').insert({ connection_id: connId, toy_id: toyId })).error).toBeNull();
+    // The owner can't keep their own gear out; the partner marks it "Not for me" (Kit shares with Moss).
+    expect((await kit.db.from('toy_opt_outs').insert({ connection_id: connId, toy_id: toyId })).error).not.toBeNull();
     expect((await moss.db.from('toy_opt_outs').insert({ connection_id: connId, toy_id: toyId })).error).toBeNull();
-    const rows = (await kit.db.from('toy_opt_outs').select('set_by').eq('connection_id', connId)).data!.map((r) => r.set_by).sort();
-    expect(rows).toEqual([kit.id, moss.id].sort());
+    expect((await kit.db.from('toy_opt_outs').select('set_by').eq('connection_id', connId)).data).toEqual([{ set_by: moss.id }]);
     expect((await fen.db.from('toy_opt_outs').select('toy_id')).data).toEqual([]);
     // The owner can't clear Moss's "Not for me"; clearing only removes their own.
     await kit.db.from('toy_opt_outs').delete().eq('toy_id', toyId);
@@ -563,6 +562,26 @@ describe('toys', () => {
     await kit.db.from('toy_shares').delete().eq('recipient_id', moss.id);
     expect((await moss.db.from('toy_opt_outs').insert({ connection_id: connId, toy_id: toyId })).error).not.toBeNull();
     await kit.db.from('toy_shares').insert({ owner_id: kit.id, recipient_id: moss.id, wrapped_toy_key: 'key-for-moss' });
+  });
+
+  it('hearts: only the partner, on gear shared with them; both see it; only who set it clears it', async () => {
+    expect((await fen.db.from('toy_hearts').insert({ connection_id: connId, toy_id: toyId })).error).not.toBeNull();
+    expect((await kit.db.from('toy_hearts').insert({ connection_id: connId, toy_id: toyId })).error).not.toBeNull();
+    expect((await moss.db.from('toy_hearts').insert({ connection_id: connId, toy_id: toyId, set_by: kit.id })).error).not.toBeNull();
+    expect((await moss.db.from('toy_hearts').insert({ connection_id: connId, toy_id: toyId })).error).toBeNull();
+    expect((await kit.db.from('toy_hearts').select('set_by').eq('connection_id', connId)).data).toEqual([{ set_by: moss.id }]);
+    expect((await fen.db.from('toy_hearts').select('toy_id')).data).toEqual([]);
+    expect((await anon.from('toy_hearts').select('toy_id')).data ?? []).toEqual([]);
+    await kit.db.from('toy_hearts').delete().eq('toy_id', toyId);
+    expect((await moss.db.from('toy_hearts').select('set_by').eq('connection_id', connId)).data).toEqual([{ set_by: moss.id }]);
+    await moss.db.from('toy_hearts').delete().eq('toy_id', toyId);
+    expect((await kit.db.from('toy_hearts').select('set_by').eq('connection_id', connId)).data).toEqual([]);
+    // Without a share, there's nothing of Kit's to heart.
+    await kit.db.from('toy_shares').delete().eq('recipient_id', moss.id);
+    expect((await moss.db.from('toy_hearts').insert({ connection_id: connId, toy_id: toyId })).error).not.toBeNull();
+    await kit.db.from('toy_shares').insert({ owner_id: kit.id, recipient_id: moss.id, wrapped_toy_key: 'key-for-moss' });
+    // Left in place, to check it goes away with the toy.
+    expect((await moss.db.from('toy_hearts').insert({ connection_id: connId, toy_id: toyId })).error).toBeNull();
   });
 
   it('stop being shared when the owner revokes or the connection ends', async () => {
@@ -581,6 +600,7 @@ describe('toys', () => {
   it('go away with the toy, photo folder and all', async () => {
     expect((await kit.db.from('toys').delete().eq('id', toyId)).error).toBeNull();
     expect((await admin.from('toy_opt_outs').select('toy_id').eq('toy_id', toyId)).data).toEqual([]);
+    expect((await admin.from('toy_hearts').select('toy_id').eq('toy_id', toyId)).data).toEqual([]);
     expect((await kit.db.storage.from('toy-photos').remove([`${kit.id}/${toyId}`])).error).toBeNull();
     expect((await kit.db.storage.from('toy-photos').list(kit.id)).data).toEqual([]);
   });

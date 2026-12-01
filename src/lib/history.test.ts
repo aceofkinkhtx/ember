@@ -4,7 +4,7 @@ import { snapshotForBottom } from './history';
 import type { ConsentSnapshot, LiveState } from './scene/live';
 import type { Scene } from './scene/model';
 import { planToSend } from './scene/vibe';
-import { hasNewGear } from './toys';
+import { hasNewGear, pickOf } from './toys';
 
 // Nov 29: the short debrief, the new gear badge, and what of the scene's
 // record goes to the bottom.
@@ -42,6 +42,17 @@ describe('the new gear badge', () => {
     expect(hasNewGear(['2026-11-28T10:00:00Z'], '2026-11-28T11:00:00Z')).toBe(false);
     expect(hasNewGear(['2026-11-28T10:00:00Z', '2026-11-29T09:00:00Z'], '2026-11-28T11:00:00Z')).toBe(true);
     expect(hasNewGear([], undefined)).toBe(false);
+  });
+});
+
+describe('hearts and "Not for me" on gear', () => {
+  it('reads only your own pick, and "Not for me" wins if both somehow exist', () => {
+    const hearts = [{ toyId: 't1', setBy: 'me' }, { toyId: 't2', setBy: 'them' }, { toyId: 't3', setBy: 'me' }];
+    const outs = [{ toyId: 't3', setBy: 'me' }, { toyId: 't4', setBy: 'them' }];
+    expect(pickOf('t1', 'me', hearts, outs)).toBe('heart');
+    expect(pickOf('t2', 'me', hearts, outs)).toBeNull();
+    expect(pickOf('t3', 'me', hearts, outs)).toBe('no');
+    expect(pickOf('t4', 'me', hearts, outs)).toBeNull();
   });
 });
 

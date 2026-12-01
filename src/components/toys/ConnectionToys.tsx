@@ -1,15 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AccountError, type Connection } from '../../lib/account';
 import {
+  listHearts,
   listMyToys,
   listOptOuts,
   listToyShares,
+  loadToyRing,
   markGearSeen,
+  pickOf,
   readTheirToys,
+  setHeart,
   setOptOut,
   setToyShare,
   theyShareToys,
+  type GearPick,
+  type Heart,
   type OptOut,
   type Toy,
   type ToyKeyGen
@@ -18,31 +24,38 @@ import { useAccount } from '../../state/account';
 import { SettingSwitch } from '../Switch';
 import { ToyGrid } from './ToyCard';
 
-// Toys on a connection's page: share your collection with this person, see
-// which of your toys stay out of scenes with them, and look at theirs when
-// you ask ("Show their gear"), never up front. Their gear also has its own
-// page, open any time it's shared (Michael, Nov 29): theirsOnly.
+// Gear on a connection's page: share your collection with this person, see
+// what they hearted or marked "Not for me" in it, and look at theirs when you
+// ask ("Show their gear"), never up front. Their gear also has its own page,
+// open any time it's shared (Michael, Nov 29): theirsOnly.
+//
+// Browsing a scene partner's gear, you heart what you love or mark it "Not for
+// me" (Michael, Dec 1). The owner sees both. The owner can't keep their own
+// gear out of scenes with one person any more: the person browsing decides.
 
 export function ConnectionToys({ connection, name, theirsOnly = false }: { connection: Connection; name: string; theirsOnly?: boolean }) {
   const { keys } = useAccount();
   const [sharing, setSharing] = useState<boolean | null>(null);
   const [mine, setMine] = useState<Toy[]>([]);
-  /** Opt-outs on this connection: each toy, and who set it. */
+  /** "Not for me" marks on this connection: each toy, and who set it. */
   const [outs, setOuts] = useState<OptOut[]>([]);
+  const [hearts, setHearts] = useState<Heart[]>([]);
   const [theyShare, setTheyShare] = useState(false);
   const [theirs, setTheirs] = useState<{ toys: Toy[]; gens: ToyKeyGen[] } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const myGens = useMemo(() => loadToyRing()?.gens ?? [], [mine]);
 
   useEffect(() => {
     if (!keys) return;
-    Promise.all([listToyShares(keys), listMyToys(keys), listOptOuts(), theyShareToys(keys, connection.otherId)])
-      .then(([shares, toys, outs, shared]) => {
+    Promise.all([listToyShares(keys), listMyToys(keys), listOptOuts(), listHearts(), theyShareToys(keys, connection.otherId)])
+      .then(([shares, toys, outs, hearts, shared]) => {
         setSharing(shares.includes(connection.otherId));
         setMine(toys);
         setOuts(outs.filter((o) => o.connectionId === connection.id));
+        setHearts(hearts.filter((h) => h.connectionId === connection.id));
         setTheyShare(shared);
-        if (theirsOnly && shared) void showTheirs(outs.filter((o) => o.connectionId === connection.id));
+        if (theirsOnly && shared) void showTheirs();
       })
       .catch(() => setSharing(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,15 +75,13 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
     }
   }
 
-  async function showTheirs(known = outs) {
+  async function showTheirs() {
     if (!keys) return;
     setError('');
     setTheirs(undefined);
     try {
       const got = await readTheirToys(keys, connection.otherId);
-      // Toys they keep out of scenes with you don't show; ones you marked "Not for me" do, so you can change your mind.
-      const hidden = known.filter((o) => o.setBy === connection.otherId).map((o) => o.toyId);
-      setTheirs(got && { ...got, toys: got.toys.filter((t) => !hidden.includes(t.id)) });
+      setTheirs(got);
       if (got) markGearSeen(connection.otherId);
     } catch {
       setTheirs(null);
@@ -78,22 +89,31 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
     }
   }
 
-  async function notForMe(toy: Toy, out: boolean) {
+  /** Sets your pick on one of their toys. A heart and "Not for me" never sit together. */
+  async function pick(toy: Toy, next: GearPick) {
+    if (!keys) return;
+    const me = keys.userId;
+    const now = pickOf(toy.id, me, hearts, outs);
+    if (now === next) return;
     setError('');
     try {
-      await setOptOut(connection.id, toy.id, out);
-      setOuts((o) => (out ? [...o, { connectionId: connection.id, toyId: toy.id, setBy: keys!.userId }] : o.filter((x) => !(x.toyId === toy.id && x.setBy === keys!.userId))));
+      if (now === 'heart') await setHeart(connection.id, toy.id, false);
+      if (now === 'no') await setOptOut(connection.id, toy.id, false);
+      if (next === 'heart') await setHeart(connection.id, toy.id, true);
+      if (next === 'no') await setOptOut(connection.id, toy.id, true);
+      const mark = { connectionId: connection.id, toyId: toy.id, setBy: me };
+      setHearts((h) => [...h.filter((x) => !(x.toyId === toy.id && x.setBy === me)), ...(next === 'heart' ? [mark] : [])]);
+      setOuts((o) => [...o.filter((x) => !(x.toyId === toy.id && x.setBy === me)), ...(next === 'no' ? [mark] : [])]);
     } catch (err) {
       setError(err instanceof AccountError ? err.message : "That didn't work. Please try again.");
     }
   }
 
   if (sharing === null) return null;
-  const keptByMe = mine.filter((t) => outs.some((o) => o.toyId === t.id && o.setBy === keys?.userId));
-  const refusedByThem = mine.filter((t) => outs.some((o) => o.toyId === t.id && o.setBy === connection.otherId));
-  const mineNotForMe = (t: Toy) => outs.some((o) => o.toyId === t.id && o.setBy === keys?.userId);
-  // Peers never share scenes, so "Not for me" and "kept out of scenes" don't apply (Nov 29).
+  // Peers never share scenes, so hearts and "Not for me" don't apply (Nov 29).
   const peer = connection.kind === 'peer';
+  const lovedByThem = mine.filter((t) => hearts.some((h) => h.toyId === t.id && h.setBy === connection.otherId));
+  const refusedByThem = mine.filter((t) => outs.some((o) => o.toyId === t.id && o.setBy === connection.otherId));
 
   return (
     <section className="card stack" aria-label="Gear">
@@ -106,7 +126,7 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
               sharing
                 ? peer
                   ? 'They can look through your collection any time.'
-                  : 'They can look through your collection when they design a scene with you.'
+                  : `They can look through your collection any time, and heart what they love or mark it "Not for me".`
                 : 'Off. Your collection stays private to you.'
             }
             checked={sharing}
@@ -118,14 +138,33 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
           You haven't added any gear. <Link to="/toys/new">Add one</Link> to share it with {name}.
         </p>
       )}
-      {!theirsOnly && !peer && keptByMe.length > 0 && (
-        <p className="note" style={{ margin: 0 }}>
-          You keep out of scenes with {name}: {keptByMe.map((t) => t.name).join(', ')}. Change this on each item in <Link to="/toys">your gear</Link>.
-        </p>
+
+      {!theirsOnly && !peer && (lovedByThem.length > 0 || refusedByThem.length > 0) && (
+        <div className="stack" style={{ gap: 8 }} aria-label={`What ${name} thinks of your gear`}>
+          <div className="field-label" style={{ fontSize: 16 }}>
+            What {name} thinks of your gear
+          </div>
+          {lovedByThem.length > 0 && (
+            <>
+              <div className="note" style={{ margin: 0 }}>
+                ♥ {name} loves
+              </div>
+              <ToyGrid toys={lovedByThem} gens={myGens} />
+            </>
+          )}
+          {refusedByThem.length > 0 && (
+            <>
+              <div className="note" style={{ margin: 0 }}>
+                ✕ Not for {name}. These stay out of your scenes together, and only {name} can change that.
+              </div>
+              <ToyGrid toys={refusedByThem} gens={myGens} />
+            </>
+          )}
+        </div>
       )}
-      {!theirsOnly && !peer && refusedByThem.length > 0 && (
+      {!theirsOnly && !peer && sharing && mine.length > 0 && lovedByThem.length === 0 && refusedByThem.length === 0 && (
         <p className="note" style={{ margin: 0 }}>
-          {name} marked "Not for me": {refusedByThem.map((t) => t.name).join(', ')}. These stay out of your scenes together, and only {name} can change that.
+          {name} hasn't hearted anything or marked anything "Not for me" yet.
         </p>
       )}
 
@@ -145,27 +184,41 @@ export function ConnectionToys({ connection, name, theirsOnly = false }: { conne
             </div>
             {!peer && (
               <p className="note" style={{ margin: 0 }}>
-                Tap "Not for me" on anything you never want used with you. It stays out of every scene with {name} until you change it here.
+                Heart what you love. Mark "Not for me" on anything you never want used with you: it stays out of every scene with {name} until you change it here. {name} sees both.
               </p>
             )}
             <ToyGrid
               toys={theirs.toys}
               gens={theirs.gens}
-              below={peer ? undefined : (t) => {
-                const out = mineNotForMe(t);
-                return (
-                  <button
-                    type="button"
-                    className="chip"
-                    aria-pressed={out}
-                    style={{ marginTop: 6 }}
-                    aria-label={out ? `${t.name}: Not for me. Tap to allow it again` : `Mark ${t.name} Not for me`}
-                    onClick={() => void notForMe(t, !out)}
-                  >
-                    {out ? '✕ Not for me' : 'Not for me'}
-                  </button>
-                );
-              }}
+              below={
+                peer
+                  ? undefined
+                  : (t) => {
+                      const now = keys ? pickOf(t.id, keys.userId, hearts, outs) : null;
+                      return (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                          <button
+                            type="button"
+                            className="chip"
+                            aria-pressed={now === 'heart'}
+                            aria-label={now === 'heart' ? `${t.name}: hearted. Tap to take the heart off` : `Heart ${t.name}`}
+                            onClick={() => void pick(t, now === 'heart' ? null : 'heart')}
+                          >
+                            {now === 'heart' ? '♥' : '♡'}
+                          </button>
+                          <button
+                            type="button"
+                            className="chip"
+                            aria-pressed={now === 'no'}
+                            aria-label={now === 'no' ? `${t.name}: Not for me. Tap to allow it again` : `Mark ${t.name} Not for me`}
+                            onClick={() => void pick(t, now === 'no' ? null : 'no')}
+                          >
+                            ✕ Not for me
+                          </button>
+                        </div>
+                      );
+                    }
+              }
             />
           </>
         ) : (

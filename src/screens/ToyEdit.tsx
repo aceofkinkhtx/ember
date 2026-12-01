@@ -11,6 +11,7 @@ import {
   emptyToy,
   feelOptions,
   listMyToys,
+  listHearts,
   listOptOuts,
   loadToyRing,
   MAX_PHOTOS,
@@ -20,7 +21,6 @@ import {
   thumbOf,
   type Thumb,
   saveToy,
-  setOptOut,
   type Toy,
   type ToyDetails
 } from '../lib/toys';
@@ -30,7 +30,8 @@ import { displayName } from './Connections';
 
 // T2: add or edit a toy. Photos (up to six, Michael Nov 26), then how it feels,
 // kind of play, name, description, material and notes (Michael, Nov 27), and
-// which connections it stays out of scenes with.
+// who hearted it or marked it "Not for me". The owner no longer keeps gear out
+// of scenes with one person: the person browsing decides (Michael, Dec 1).
 
 export function ToyEdit() {
   const { id } = useParams();
@@ -48,10 +49,10 @@ export function ToyEdit() {
   const [cropping, setCropping] = useState<Blob | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [people, setPeople] = useState<Connection[]>([]);
-  const [optedOut, setOptedOut] = useState<string[]>([]);
-  const [optedOutBefore, setOptedOutBefore] = useState<string[]>([]);
   /** Connections where the other person marked this "Not for me". */
   const [theyRefused, setTheyRefused] = useState<string[]>([]);
+  /** Connections where the other person hearted this. */
+  const [theyLove, setTheyLove] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -66,15 +67,13 @@ export function ToyEdit() {
       .then((all) => setPeople(all.filter((c) => c.status !== 'ended')))
       .catch(() => setPeople([]));
     if (isNew) return;
-    Promise.all([listMyToys(keys), listOptOuts()])
-      .then(([toys, outs]) => {
+    Promise.all([listMyToys(keys), listOptOuts(), listHearts()])
+      .then(([toys, outs, hearts]) => {
         const found = toys.find((t) => t.id === id) ?? null;
         setToy(found);
         if (found) setDetails(found);
-        const mine = outs.filter((o) => o.toyId === id && o.setBy === keys.userId).map((o) => o.connectionId);
         setTheyRefused(outs.filter((o) => o.toyId === id && o.setBy !== keys.userId).map((o) => o.connectionId));
-        setOptedOut(mine);
-        setOptedOutBefore(mine);
+        setTheyLove(hearts.filter((h) => h.toyId === id && h.setBy !== keys.userId).map((h) => h.connectionId));
       })
       .catch(() => setToy(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,15 +133,11 @@ export function ToyEdit() {
     setBusy(true);
     setError('');
     try {
-      const saved = await saveToy(
+      await saveToy(
         keys,
         { id: toy?.id, details: { ...details, photos: toy ? photosOf(toy) : [], photoGen: toy?.photoGen ?? null, thumb: toy?.thumb } },
         { add: added.map((a) => a.bytes), remove: removed, thumb: thumb && thumb.for === firstKey ? thumb.value : undefined }
       );
-      for (const c of people) {
-        const now = optedOut.includes(c.id);
-        if (now !== optedOutBefore.includes(c.id)) await setOptOut(c.id, saved.id, now);
-      }
       navigate('/toys', { replace: true });
     } catch (err) {
       setError(err instanceof AccountError ? err.message : "Ember couldn't save that. Please try again.");
@@ -315,47 +310,21 @@ export function ToyEdit() {
         />
       </section>
 
-      {people.length > 0 && (
-        <section className="card stack" style={{ gap: 10 }} aria-label="Keep out of scenes with">
-          <label className="field">
-            <span className="field-label">Keep out of scenes with</span>
-            <span className="field-hint">It won't be suggested or used in scenes with them, and it's hidden from them if you share your gear.</span>
-            <select
-              className="input"
-              value=""
-              disabled={people.every((c) => optedOut.includes(c.id))}
-              onChange={(e) => e.target.value && setOptedOut((o) => [...o, e.target.value])}
-            >
-              <option value="">{people.every((c) => optedOut.includes(c.id)) ? 'Everyone is chosen' : 'Choose someone'}</option>
-              {people
-                .filter((c) => !optedOut.includes(c.id))
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {displayName(c)}
-                  </option>
-                ))}
-            </select>
-          </label>
+      {people.some((c) => theyLove.includes(c.id) || theyRefused.includes(c.id)) && (
+        <section className="card stack" style={{ gap: 6 }} aria-label="What your partners think">
+          <div className="eyebrow">What your partners think</div>
           {people
-            .filter((c) => optedOut.includes(c.id))
+            .filter((c) => theyLove.includes(c.id))
             .map((c) => (
-              <div key={c.id} className="person">
-                <span>{displayName(c)}</span>
-                <button
-                  type="button"
-                  className="btn btn-quiet"
-                  aria-label={`Let ${displayName(c)} see this again`}
-                  onClick={() => setOptedOut((o) => o.filter((x) => x !== c.id))}
-                >
-                  Remove
-                </button>
-              </div>
+              <p key={`love-${c.id}`} className="note" style={{ margin: 0 }}>
+                ♥ {displayName(c)} loves this.
+              </p>
             ))}
           {people
             .filter((c) => theyRefused.includes(c.id))
             .map((c) => (
               <p key={`refused-${c.id}`} className="note" style={{ margin: 0 }}>
-                {displayName(c)} marked this "Not for me", so it stays out of your scenes together. Only {displayName(c)} can change that.
+                ✕ {displayName(c)} marked this "Not for me", so it stays out of your scenes together. Only {displayName(c)} can change that.
               </p>
             ))}
         </section>

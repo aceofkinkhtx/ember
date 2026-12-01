@@ -351,7 +351,7 @@ export async function readTheirToys(keys: StoredKeys, ownerId: string): Promise<
 export interface OptOut {
   connectionId: string;
   toyId: string;
-  /** Who set it: the toy's owner, or the other person ("Not for me"). Only they can clear it. */
+  /** Who set it: the other person in the connection ("Not for me"). Only they can clear it. */
   setBy: string;
 }
 
@@ -363,14 +363,48 @@ export async function listOptOuts(): Promise<OptOut[]> {
 }
 
 /**
- * Keeps a toy out of (or back in) scenes with one connection: one of yours,
- * or, as "Not for me", one of theirs. Clearing only ever removes your own.
+ * Marks one of their toys "Not for me" (or clears it), which keeps it out of
+ * every scene with them. Clearing only ever removes your own. Since Dec 1 the
+ * owner can't keep their own gear out: the person browsing decides.
  */
 export async function setOptOut(connectionId: string, toyId: string, out: boolean): Promise<void> {
   const { error } = out
     ? await db.from('toy_opt_outs').upsert({ connection_id: connectionId, toy_id: toyId }, { ignoreDuplicates: true })
     : await db.from('toy_opt_outs').delete().eq('connection_id', connectionId).eq('toy_id', toyId);
   if (error) throw new AccountError("Ember couldn't update that. Please try again.");
+}
+
+// Hearts (Michael, Dec 1) ----------------------------------------------------------
+// The person browsing a partner's shared gear can heart what they love. Both
+// people see it; it never blocks or allows anything in a scene.
+
+export interface Heart {
+  connectionId: string;
+  toyId: string;
+  setBy: string;
+}
+
+/** Hearts on your connections. Empty if the table isn't there yet. */
+export async function listHearts(): Promise<Heart[]> {
+  const { data, error } = await db.from('toy_hearts').select('connection_id, toy_id, set_by');
+  if (error) return [];
+  return (data ?? []).map((r) => ({ connectionId: r.connection_id as string, toyId: r.toy_id as string, setBy: r.set_by as string }));
+}
+
+export async function setHeart(connectionId: string, toyId: string, on: boolean): Promise<void> {
+  const { error } = on
+    ? await db.from('toy_hearts').upsert({ connection_id: connectionId, toy_id: toyId }, { ignoreDuplicates: true })
+    : await db.from('toy_hearts').delete().eq('connection_id', connectionId).eq('toy_id', toyId);
+  if (error) throw new AccountError("Ember couldn't update that. Please try again.");
+}
+
+export type GearPick = 'heart' | 'no' | null;
+
+/** Your pick on one toy: a heart, "Not for me", or neither. Pure, for tests. */
+export function pickOf(toyId: string, me: string, hearts: { toyId: string; setBy: string }[], outs: { toyId: string; setBy: string }[]): GearPick {
+  if (outs.some((o) => o.toyId === toyId && o.setBy === me)) return 'no';
+  if (hearts.some((h) => h.toyId === toyId && h.setBy === me)) return 'heart';
+  return null;
 }
 
 /** Whether a connection shares their toys with you, without loading them. */

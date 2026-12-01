@@ -2,6 +2,15 @@
 
 Decisions Michael made outside the spec tabs, newest first. The spec still wins where it is more specific.
 
+## Dec 1, 2026
+
+- **Hearts and "Not for me" on gear** (Michael): browsing a scene partner's shared gear, you can heart (♥) what you love or mark it "✕ Not for me". One or the other, never both. Either person in a scene connection can, on the other's gear; Peers can't, since they never share scenes.
+  - **Hearts** never block or allow anything in a scene. They're for the owner to see.
+  - **"Not for me"** works as before: it keeps the item out of every scene with that person, and only the person who set it can take it off.
+  - **The owner sees both** on the connection's page, under "What (name) thinks of your gear", with photos. Each item's own page also says who loves it or marked it "Not for me".
+  - The database enforces who can set them (`20261201000000_gear_hearts.sql`).
+- **No more "Keep out of scenes with"** (Michael): the owner can no longer keep their own gear out of scenes with one person. The person browsing decides. There were no owner keep-outs on the real database, so nothing anyone set disappears. "Not this time" on a scene proposal stays.
+
 ## Nov 29, 2026
 
 - **Scene history** (on a connection's page, replacing the "coming" card): every scene the two of you ran, newest first. Each opens its own page with:
@@ -208,7 +217,7 @@ Decisions Michael made outside the spec tabs, newest first. The spec still wins 
   - **A bottom designs for their Top** from the bottom's own latest intake, with every category open, since the Top's offerings aren't shared. Picks start at 6 of 10. The design is sent as a request, sealed so only the Top can open it; the server sees only who sent it to whom, when, and the answer.
   - **The Top accepts or passes.** Accepting saves the Top's own copy with their offerings and settings applied: anything that needs the Top's own confirmation (a no override, edge play, a negotiated act) is taken out and listed, aftercare grows to the Top's setting, and the Top's range shows as warnings. Passing is quiet: the bottom sees that the Top passed and can change the design and send it again. Either person can remove a request, and ending the connection removes them.
   - **A switch chooses the role per scene** in Scene basics. Designing as the bottom sends a request; designing as the Top works as before.
-  - **Gear:** either designer can tap "Show their gear" to add the partner's shared gear to the design. Gear either person keeps out of scenes with the other never appears.
+  - **Gear:** either designer can tap "Show their gear" to add the partner's shared gear to the design. Gear either person keeps out of scenes with the other never appears. (Since Dec 1, only "Not for me" does this; owners can't keep their own gear out.)
   - **Use with someone else** copies a design for another connection, checked against their limits and gear. Anything that doesn't fit is taken out and listed; overrides and kept warnings don't carry over.
 
 - **M4 is split in two** (Michael): M4a is the rules engine, scene basics, mutual picks, design options, the editor with drag and edit sheets, flags and overrides, and the saved library. M4b is a bottom designing for a Top as a request, and reusing a library design for another connection.
@@ -241,7 +250,7 @@ Decisions Michael made outside the spec tabs, newest first. The spec still wins 
   - **Onboarding:** Tops now get the offerings and settings steps (both skippable). First toys (O7) need an account, so they start from the Toys tab after signing in.
   - **Toys:** anyone can keep a collection (Tops in the Toys tab, bottoms from My profile). Each toy is a photo plus three taps (feel, kind of play, name) and notes. Toy details and photos are locked on the phone; photos are made smaller (1000 px) and cleared of location and camera details first. Photos are stored in Supabase Storage (same provider, free tier includes 1 GB).
   - **Sharing toys** is per connection and off by default. Turning it off works right away and makes new keys, as with intake sharing. Ending a connection stops it both ways.
-  - **Opt-outs:** a toy's owner can keep any toy out of scenes with one connection. Both people can see the opt-out, and the toy is hidden from that person's "Show their toys".
+  - **Opt-outs:** (replaced Dec 1 by hearts and "Not for me", set by the person browsing) a toy's owner can keep any toy out of scenes with one connection. Both people can see the opt-out, and the toy is hidden from that person's "Show their toys".
   - **Known gap for M9:** deleting an account must also delete that person's toy photos (the database rows go automatically; the photo files don't).
 
 - **M2 intake choices:**
