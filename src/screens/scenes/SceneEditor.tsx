@@ -8,6 +8,7 @@ import { RequestCard, ReuseSheet } from '../../components/scene/SceneActions';
 import { moved, useReorder } from '../../components/scene/useReorder';
 import { useMoveDrag, type DropAt } from '../../components/scene/useMoveDrag';
 import { LimitStrip } from '../../components/intake/IntakeSummary';
+import { SceneChecklist } from '../../components/scene/SceneChecklist';
 import { IntakeReminder } from '../../components/IntakeReminder';
 import { SettingSwitch } from '../../components/Switch';
 import { momentName, phaseLabels, type PhaseType } from '../../content/phases';
@@ -327,6 +328,18 @@ export function SceneEditor() {
         />
         <SettingSwitch label="Keep in my library" description="Saved designs can be reused and changed." checked={scene.inLibrary} onChange={(inLibrary) => apply({ ...scene, inLibrary })} />
       </section>
+
+      {scene.role === 'top' && (
+        <SceneChecklist
+          scene={scene}
+          ctx={ctx}
+          onToggle={(packed) => {
+            const next = { ...scene, packed };
+            setScene(next);
+            persist(next);
+          }}
+        />
+      )}
 
       <Record scene={scene} ctx={ctx} />
 

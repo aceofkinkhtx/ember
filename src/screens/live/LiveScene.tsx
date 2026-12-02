@@ -843,7 +843,7 @@ function Finished({ scene }: { scene: Scene }) {
   const live = scene.live!;
   useEffect(() => {
     clearLocal();
-    // Schedules both people's check-ins: right after, the Top's check-in hours, and 3 days of follow-ups.
+    // Schedules both people's check-ins: right after, the Top's check-in hours, and a follow-up the next day.
     if (scene.share) void scheduleAfterScene(scene.share.id, checkInHoursOf(settings.top.settings)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene.share]);

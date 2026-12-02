@@ -57,7 +57,7 @@ export const safetyFloor: { title: string; detail: string }[] = [
   {
     title: 'Sub drop is planned for',
     detail:
-      'Right after the scene, you both check in on how you feel. For 3 days after, you each get a quick daily check-in, because drop can hit Tops and bottoms alike.'
+      'Right after the scene, you both check in on how you feel. The next day, you each get a quick follow-up, and you can ask for another each day after, because drop can hit Tops and bottoms alike.'
   },
   {
     title: 'Ready before starting',

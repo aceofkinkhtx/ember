@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Segments, TextArea } from '../../components/intake/Bits';
 import { bottomDebrief, bottomReplies, checkInMessage, topDebrief, topReactions, type BottomReply, type DebriefScale, type TopReaction } from '../../content/afterScene';
-import { careSuggestion, careText, checkInQuestions, type Question } from '../../content/checkins';
+import { careSuggestion, careText, checkInQuestions, FOLLOWUP_DAY_LIST, LAST_FOLLOWUP_DAY, type Question } from '../../content/checkins';
 import { allTopActivities, checkInHoursOf } from '../../content/topSetup';
 import { activities as catalog } from '../../data/activities';
 import { AccountError, cardFor, listConnections, type Connection } from '../../lib/account';
@@ -16,6 +16,7 @@ import {
   saveNote,
   SHORT_PICKS,
   scenePeople,
+  requestFollowUp,
   scheduleAfterScene,
   type ActivityRef,
   type BottomDebrief,
@@ -37,7 +38,7 @@ import { displayName } from '../Connections';
 
 // M7, after the scene: the check-in right after (both), the debriefs (A2 and
 // BA1), profile updates (A3), the Top's check-in (A4, 12 hours later unless the Top chose otherwise), and
-// the follow-ups once a day for 3 days (BA2, for both). Every answer is sealed
+// one follow-up the next day, then more only if each person asks (Michael, Dec 2; both). Every answer is sealed
 // on the phone; each screen says what is shared with the other person.
 
 const five = ['1', '2', '3', '4', '5'].map((id) => ({ id, label: id }));
@@ -217,7 +218,7 @@ function TopAfter({ vibeId, partnerId, connection, notes, scene, onSaved }: Afte
       <p className="lede">Your check-in and debrief are saved. Stay close: aftercare doesn't end with the app.</p>
       {scene && <SendDesign scene={scene} name={name} />}
       <TheirSide name={name} post={theirPost} debrief={theirDebrief} acts={acts} />
-      <p className="note">You'll get a reminder to check in with {name} about {hours} hours after the scene, and a short follow-up for yourself once a day for 3 days.</p>
+      <p className="note">You'll get a reminder to check in with {name} about {hours} hours after the scene, and a short follow-up for yourself tomorrow. After that, more only if you'd like them.</p>
       <button type="button" className="btn btn-primary btn-block" onClick={() => navigate('/')}>
         Done
       </button>
@@ -436,7 +437,7 @@ function BottomAfter({ vibeId, partnerId, connection, notes, vibe, onSaved }: Af
           <p style={{ margin: 0 }}>{topDebriefShared.observations}</p>
         </section>
       )}
-      <p className="note">A short follow-up waits for you once a day for the next 3 days. Drop can show up later, and that's normal.</p>
+      <p className="note">A short follow-up waits for you tomorrow. On it, you choose whether you'd like another. Drop can show up later, and that's normal.</p>
       <button type="button" className="btn btn-primary btn-block" onClick={() => navigate('/')}>
         Done
       </button>
@@ -658,16 +659,18 @@ function ProfileUpdates({ replies, reactions, acts, name }: { replies: Record<st
   );
 }
 
-// Follow-ups, once a day for 3 days (both) -------------------------------------------------
+// Follow-ups: day 1 always, then one more each time you ask, up to day 7 (both, Dec 2) ---------
 
 export function FollowUpPage() {
   const { vibeId = '', day = '1' } = useParams();
-  const n = Math.min(3, Math.max(1, Number(day) || 1));
+  const n = Math.min(LAST_FOLLOWUP_DAY, Math.max(1, Number(day) || 1));
   const { keys } = useAccount();
   const { settings } = useSettings();
   const navigate = useNavigate();
   const { state, reload } = useAfter(vibeId);
-  const [a, setA] = useState<FollowUp>({ feeling: null, changed: null, changedNote: '', notes: '' });
+  const [a, setA] = useState<FollowUp>({ feeling: null, changed: null, changedNote: '', notes: '', more: null });
+  const [error, setError] = useState('');
+  const canAsk = n < LAST_FOLLOWUP_DAY;
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   if (state === undefined) return <Shell title="Follow-up"><p className="note">Loading...</p></Shell>;
@@ -689,7 +692,10 @@ export function FollowUpPage() {
         </section>
       )}
       {mine || saved ? (
-        <p className="card">Saved. Thank you for checking in with yourself.</p>
+        <p className="card">
+          Saved. Thank you for checking in with yourself.
+          {(mine?.mine?.more ?? a.more) ? " You'll get another follow-up tomorrow." : canAsk ? ' No more follow-ups for this scene.' : ''}
+        </p>
       ) : (
         <section className="card stack" style={{ gap: 14 }}>
           {qs.map((q) =>
@@ -704,19 +710,38 @@ export function FollowUpPage() {
               <TextArea key={q.id} label={q.prompt} hint={q.hint.replace('them', name)} rows={2} max={1000} value={a.notes} onChange={(notes) => setA((x) => ({ ...x, notes }))} />
             )
           )}
-          <Shared text={`Only your notes are shared with ${name}. The rest is just for you.`} />
+          {canAsk && (
+            <Segments
+              label="Would you like another check-in tomorrow?"
+              options={[
+                { id: 'yes', label: 'Yes, tomorrow' },
+                { id: 'no', label: "No thanks, I'm okay" }
+              ]}
+              value={a.more === null || a.more === undefined ? null : a.more ? 'yes' : 'no'}
+              onChange={(v) => setA((x) => ({ ...x, more: v === 'yes' }))}
+            />
+          )}
+          <Shared text={`Only your notes are shared with ${name}. The rest, and whether you want another check-in, is just for you.`} />
+          {error && (
+            <p className="note error" role="alert">
+              {error}
+            </p>
+          )}
           <button
             type="button"
             className="btn btn-primary btn-block"
-            disabled={busy || !a.feeling}
+            disabled={busy || !a.feeling || (canAsk && (a.more === null || a.more === undefined))}
             onClick={async () => {
               setBusy(true);
+              setError('');
               try {
+                if (a.more && canAsk) await requestFollowUp(vibeId, n + 1);
                 await saveNote(keys, vibeId, state.partnerId, 'followup', n, a, a.notes.trim() ? { notes: a.notes.trim() } : null);
                 await markDone(vibeId, 'followup', n);
                 setSaved(true);
                 reload();
-              } catch {
+              } catch (err) {
+                setError(err instanceof AccountError ? err.message : "Ember couldn't save that. Please try again.");
                 setBusy(false);
               }
             }}
@@ -763,7 +788,7 @@ export function TopCheckInPage() {
   if (state === null || !keys || !state.amTop) return <Shell title="Check in"><p className="card">This check-in isn't available.</p></Shell>;
   const name = state.connection ? displayName(state.connection) : 'them';
   const message = text ?? checkInMessage(state.connection?.them?.name ?? '');
-  const followNotes = [1, 2, 3].map((d) => ({ d, n: (find(state.notes, state.partnerId, 'followup', d)?.shared as { notes?: string } | null)?.notes })).filter((x) => x.n);
+  const followNotes = FOLLOWUP_DAY_LIST.map((d) => ({ d, n: (find(state.notes, state.partnerId, 'followup', d)?.shared as { notes?: string } | null)?.notes })).filter((x) => x.n);
 
   return (
     <Shell title={`Check in with ${name}`}>

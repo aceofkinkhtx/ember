@@ -48,6 +48,8 @@ export interface FollowUp {
   changed: boolean | null;
   changedNote: string;
   notes: string;
+  /** Whether you asked for another follow-up the next day (Dec 2). Private to you. */
+  more?: boolean | null;
 }
 
 /** What the Top shares after the scene: the activities in it, for the bottom's debrief. */
@@ -78,6 +80,12 @@ export async function scheduleAfterScene(vibeId: string, checkinHours?: number):
   // Until the database takes the Top's hours, it schedules the check-in its old way.
   if (error && checkinHours && error.code === 'PGRST202') ({ error } = await db.rpc('schedule_after_scene', { vibe: vibeId }));
   if (error) throw new AccountError("Ember couldn't schedule the check-ins. Please try again.");
+}
+
+/** Asks for one more follow-up tomorrow, for yourself only (Michael, Dec 2). */
+export async function requestFollowUp(vibeId: string, nextDay: number): Promise<void> {
+  const { error } = await db.rpc('request_followup', { vibe: vibeId, next_day: nextDay });
+  if (error) throw new AccountError("Ember couldn't set up tomorrow's follow-up. Please try again.");
 }
 
 /** Saves (or replaces) a note. `shared` is sealed to the other person; null keeps it all private. */

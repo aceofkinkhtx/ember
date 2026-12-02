@@ -43,7 +43,7 @@ export async function deleteScene(id: string): Promise<void> {
 export function copyScene(scene: Scene): Scene {
   const now = new Date().toISOString();
   // A copy is a new design: it has not been shared, sent or run.
-  return { ...structuredClone(scene), id: crypto.randomUUID(), title: `${scene.title} (copy)`, inLibrary: false, share: undefined, request: undefined, live: undefined, checkAskedAt: undefined, createdAt: now, updatedAt: now };
+  return { ...structuredClone(scene), id: crypto.randomUUID(), title: `${scene.title} (copy)`, inLibrary: false, share: undefined, request: undefined, live: undefined, packed: undefined, checkAskedAt: undefined, createdAt: now, updatedAt: now };
 }
 
 // The scene being set up, kept on this phone between the setup screens.
@@ -84,7 +84,7 @@ export async function sendSceneRequest(keys: StoredKeys, scene: Scene): Promise<
   // A design sent again replaces the earlier request.
   if (scene.request) await db.from('scene_requests').delete().eq('id', scene.request.id);
   // A design that was already run keeps its live record on your phone only (Nov 29).
-  const sealed = await sealFor(JSON.stringify({ ...scene, live: undefined }), pk.public_key);
+  const sealed = await sealFor(JSON.stringify({ ...scene, live: undefined, packed: undefined }), pk.public_key);
   const { data, error } = await db.from('scene_requests').insert({ to_id: scene.partnerId, sealed_scene: sealed }).select('id, created_at').single();
   if (error || !data) throw new AccountError("Ember couldn't send this. Please try again.");
   return saveScene(keys, { ...scene, request: { id: data.id, sentAt: data.created_at, status: 'sent' } });
@@ -113,6 +113,7 @@ export function designForPeer(scene: Scene, myName: string): Scene {
   copy.fromRequest = undefined;
   copy.share = undefined;
   copy.live = undefined;
+  copy.packed = undefined;
   copy.inLibrary = true;
   if (copy.title.startsWith('Scene with ')) copy.title = `A design from ${myName || 'a Peer'}`;
   for (const phase of copy.phases) for (const beat of phase.beats) beat.steps = beat.steps.map((s) => ({ ...s, notes: '', gearId: null }));

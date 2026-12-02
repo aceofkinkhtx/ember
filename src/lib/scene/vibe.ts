@@ -142,6 +142,7 @@ export function planToSend(scene: Scene, revealSurprises: boolean, includeNotes 
   copy.share = undefined;
   // The scene's live record (the Top's own check, in-scene notes) stays with the Top (Nov 29).
   copy.live = undefined;
+  copy.packed = undefined;
   // Step notes are the Top's own; everything else in a step is the plan itself.
   if (!includeNotes) for (const phase of copy.phases) for (const beat of phase.beats) beat.steps = beat.steps.map((s) => ({ ...s, notes: '' }));
   if (!revealSurprises) {

@@ -849,14 +849,29 @@ describe('after the scene and messages (M7)', () => {
     expect((await top.db.rpc('schedule_after_scene', { vibe: vibeId })).error).toBeNull();
     expect((await sub.db.rpc('schedule_after_scene', { vibe: vibeId })).error).toBeNull();
     const mine = (await top.db.from('reminders').select('kind, day')).data!;
-    expect(mine.map((r) => `${r.kind}${r.day}`).sort()).toEqual(['checkin0', 'followup1', 'followup2', 'followup3', 'post0']);
+    expect(mine.map((r) => `${r.kind}${r.day}`).sort()).toEqual(['checkin0', 'followup1', 'post0']);
     const theirs = (await sub.db.from('reminders').select('kind, day')).data!;
-    expect(theirs.map((r) => `${r.kind}${r.day}`).sort()).toEqual(['debrief0', 'followup1', 'followup2', 'followup3', 'post0']);
+    expect(theirs.map((r) => `${r.kind}${r.day}`).sort()).toEqual(['debrief0', 'followup1', 'post0']);
     expect((await other.db.from('reminders').select('id')).data).toEqual([]);
     // People can mark their own done, and can't make or move reminders.
     expect((await sub.db.from('reminders').update({ done_at: new Date().toISOString() }).eq('kind', 'post')).error).toBeNull();
     expect((await sub.db.from('reminders').update({ due_at: new Date().toISOString() }).eq('kind', 'debrief')).error).not.toBeNull();
     expect((await sub.db.from('reminders').insert({ user_id: sub.id, kind: 'post', due_at: new Date().toISOString() })).error).not.toBeNull();
+  });
+
+  it('add one more follow-up only when that person asks, one day at a time, up to day 7', async () => {
+    // Not for someone outside the scene, not skipping a day, not past day 7.
+    expect((await other.db.rpc('request_followup', { vibe: vibeId, next_day: 2 })).error).not.toBeNull();
+    expect((await sub.db.rpc('request_followup', { vibe: vibeId, next_day: 3 })).error).not.toBeNull();
+    expect((await sub.db.rpc('request_followup', { vibe: vibeId, next_day: 8 })).error).not.toBeNull();
+    expect((await sub.db.rpc('request_followup', { vibe: vibeId, next_day: 2 })).error).toBeNull();
+    expect((await sub.db.rpc('request_followup', { vibe: vibeId, next_day: 2 })).error).toBeNull();
+    const follows = (await sub.db.from('reminders').select('day').eq('kind', 'followup')).data!.map((r) => r.day).sort();
+    expect(follows).toEqual([1, 2]);
+    // Asking adds nothing for the other person.
+    expect((await top.db.from('reminders').select('day').eq('kind', 'followup')).data).toEqual([{ day: 1 }]);
+    const due = (await sub.db.from('reminders').select('due_at').eq('kind', 'followup').eq('day', 2)).data![0].due_at as string;
+    expect(Date.parse(due) - Date.now()).toBeGreaterThan(23 * 3600_000);
   });
 
   it('keep notes between the two people in the scene', async () => {

@@ -5,6 +5,7 @@ import { momentName } from '../content/phases';
 import { allTopActivities } from '../content/topSetup';
 import { activities as catalog } from '../data/activities';
 import { cardFor, listConnections, type Connection } from '../lib/account';
+import { FOLLOWUP_DAY_LIST } from '../content/checkins';
 import { find, listNotes, saveNote, scenePeople, type BottomDebrief, type FollowUp, type Note, type PostNote, type TopDebrief } from '../lib/afterScene';
 import { sceneHistory, snapshotForBottom, type HistoryEntry, type SharedSnapshot } from '../lib/history';
 import type { LiveState } from '../lib/scene/live';
@@ -339,7 +340,7 @@ function CheckIns({
     const get = (n?: Note) => (n ? ((mineToo ? n.mine : n.shared) as Record<string, unknown> | null) : null);
     const post = get(find(notes, who, 'post')) as Partial<PostNote> | null;
     const debrief = get(find(notes, who, 'debrief'));
-    const follows = [1, 2, 3].map((d) => ({ d, f: get(find(notes, who, 'followup', d)) as Partial<FollowUp> | null }));
+    const follows = FOLLOWUP_DAY_LIST.map((d) => ({ d, f: get(find(notes, who, 'followup', d)) as Partial<FollowUp> | null }));
     const lines: React.ReactNode[] = [];
     if (post?.feeling)
       lines.push(

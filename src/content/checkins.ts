@@ -54,8 +54,14 @@ export function checkInQuestions(kind: CheckInKind, myRole: Role, discreet = fal
   }
 }
 
-/** Follow-ups for both the Top and the bottom: once a day for 3 days after the scene. */
-export const FOLLOWUP_DAYS = 3;
+/**
+ * Follow-ups for both the Top and the bottom (Michael, Dec 2): one the day
+ * after the scene, always. On each, you choose whether you'd like another the
+ * next day, up to this day.
+ */
+export const LAST_FOLLOWUP_DAY = 7;
+/** Every follow-up day there can be, for lists. */
+export const FOLLOWUP_DAY_LIST = Array.from({ length: LAST_FOLLOWUP_DAY }, (_, i) => i + 1);
 
 /** A 1 or 2 on "how are you feeling" means extra care is offered. */
 export const LOW_RATING = 2;

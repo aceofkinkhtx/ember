@@ -172,7 +172,7 @@ export function Me() {
         )}
         <NoteBox
           label="Check-in reminders"
-          description="Right after a scene, a few hours later, and once a day for 3 days. The check-in itself always stays in the app."
+          description="Right after a scene, a few hours later, the next day, and any extra days you ask for. The check-in itself always stays in the app."
           checked={settings.notifications.checkIns}
           onChange={(checkIns) => setNotes({ checkIns })}
         />

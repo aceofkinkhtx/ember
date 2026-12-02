@@ -2,6 +2,20 @@
 
 Decisions Michael made outside the spec tabs, newest first. The spec still wins where it is more specific.
 
+## Dec 2, 2026
+
+- **One required follow-up, then more only if asked** (Michael): three days of follow-ups was proving a lot for bottoms.
+  - Both people get one follow-up the day after the scene, always. On it, each person answers "Would you like another check-in tomorrow?" (Yes, tomorrow / No thanks, I'm okay). Yes adds one for the next day, for them only, up to day 7. The choice is private to them.
+  - The safety floor item "Sub drop is planned for" now reads: a check-in right after, a follow-up the next day, and another each day after for anyone who asks. This replaces the Nov 4 decision of 1, 2 and 3 days.
+  - Follow-ups already scheduled for earlier scenes stay as they were. The database enforces it (`20261202000000_one_day_followup.sql`).
+- **The Top's checklist** (Michael): on every scene the Top designs, a "Checklist" card gathers what the scene needs, and updates as the design changes:
+  - **Gear:** gear picked for any activity, by name, with what it's for.
+  - **Implements:** what an activity calls for when no gear is picked for it (a flogger for floggers, rope for rope ties, candles and a lighter for wax). Activities that need nothing (cuddling, praise) aren't listed.
+  - **Furniture:** each section's furniture, and bondage that is a piece of furniture (cross, bench, swing).
+  - **Safety kit:** the same kit as the pre-scene check, including what each kind of play needs in reach.
+  - **For aftercare:** the things to bring from the bottom's aftercare plan (water, snacks, blanket, comfort item, snuggly clothes).
+  - Ticks are saved with the design and private to the Top: never sent with a SceneVibe, plan, copy or Peer's copy.
+
 ## Dec 1, 2026
 
 - **Hearts and "Not for me" on gear** (Michael): browsing a scene partner's shared gear, you can heart (♥) what you love or mark it "✕ Not for me". One or the other, never both. Either person in a scene connection can, on the other's gear; Peers can't, since they never share scenes.

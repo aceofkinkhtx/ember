@@ -144,7 +144,7 @@ export const feedbackSections: FeedbackSection[] = [
     who: 'all',
     tryThis: [
       'Answer the check-in right after the scene, then the debrief.',
-      'Answer the follow-ups on days 1, 2 and 3.',
+      'Answer the follow-up the next day, and say whether you would like another.',
       'Tops: send the 18-hour check-in. bottoms: try a one-tap reply like "That\'s a no for me now".'
     ],
     questions: [

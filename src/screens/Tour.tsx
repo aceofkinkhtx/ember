@@ -283,7 +283,7 @@ function HomeShot({ w }: { w: Words }) {
       <div className="card" style={{ borderLeft: '6px solid var(--saffron)' }}>
         <div className="eyebrow">Check-ins due</div>
         <div className="card-title" style={{ margin: 0 }}>
-          Your follow-up · Day 3
+          Your follow-up · Day 1
         </div>
       </div>
       <Mock eyebrow="Your turn" title={`A ${w.scene} request is waiting for you`} />
@@ -360,7 +360,7 @@ function AfterShot({ first }: { first: string }) {
   return (
     <div className="card stack" style={{ gap: 8, borderLeft: '6px solid var(--saffron)' }}>
       <div className="eyebrow">Check-ins due</div>
-      {[first, 'Your debrief', 'Your follow-up · Day 3'].map((t) => (
+      {[first, 'Your debrief', 'Your follow-up · Day 1'].map((t) => (
         <div key={t} className="choice" style={{ justifyContent: 'space-between' }}>
           <span className="choice-word">{t}</span>
           <span className="note">›</span>
